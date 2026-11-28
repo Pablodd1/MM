@@ -197,7 +197,11 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
 
     payload = {
         "model": prov["model"],
-        "temperature": 0.3,
+        # A tenant's own adapter is one voice: sampling its prose only added variance to it.
+        "temperature": 0.0 if prov["kind"] == "adapter" else 0.3,
+        # Five voices in one object. The local adapter server's default of 220 tokens cut the
+        # lens and the falsifier off the end, and the answer then failed to parse.
+        "max_tokens": 400,
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": SYSTEM},

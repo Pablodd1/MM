@@ -180,6 +180,40 @@ def test_a_lens_text_that_is_entirely_invented_becomes_silence(monkeypatch):
     assert out["lens_grounding"]["kept"] == 0 and out["lens_grounding"]["dropped"] == 1
 
 
+class _Tenant:
+    """A tenant with an active adapter, as the registry hands it to the opinion layer."""
+    id = "mm"
+    active_adapter = {"status": "active", "path": "models/mm", "base_url": "http://127.0.0.1:8899/v1",
+                      "model": "mm-lens", "key": "local"}
+
+
+REPLY = {"stance": "add", "analysis": "The odds are strong.",
+         "lens_opinion": "That is the cheat code to what I do.",
+         "agreement": "They agree.", "falsifier": "A close below the stop."}
+
+
+def test_an_adapter_is_asked_deterministically_with_room_for_every_voice(monkeypatch):
+    import json
+
+    calls = _stub_model(monkeypatch, json.dumps(REPLY))
+
+    out = opinion.opinion(CARD, _citations(PASSAGES[0]), tenant=_Tenant())
+
+    assert out["generated_by"] == "adapter mm"
+    assert calls[0]["temperature"] == 0.0, "one voice, asked the same way every time"
+    assert calls[0]["max_tokens"] == 400, "the local server's default of 220 cut the answer off"
+
+
+def test_a_hosted_model_keeps_its_sampling_and_also_gets_room(monkeypatch):
+    import json
+
+    calls = _stub_model(monkeypatch, json.dumps(REPLY))
+
+    opinion.opinion(CARD, _citations(PASSAGES[0]), tenant=None)
+
+    assert calls[0]["temperature"] == 0.3 and calls[0]["max_tokens"] == 400
+
+
 def test_the_context_a_model_sees_is_the_card_and_the_cited_passages():
     context = opinion.context_for(CARD, _citations(PASSAGES[0], PASSAGES[5], PASSAGES[1], PASSAGES[2],
                                                    PASSAGES[3]))
