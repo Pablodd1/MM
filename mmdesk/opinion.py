@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from . import grounding
 from .llm import LLMConfig
 
 log = logging.getLogger("mmdesk.opinion")
@@ -122,10 +123,24 @@ def _has_digit(text: str) -> bool:
     return any(ch.isdigit() for ch in text)
 
 
-def _template(card: dict, reason: str) -> dict:
+def _template(card: dict, reason: str, citations: list[dict] | None = None) -> dict:
+    """The second opinion with no model: the card's own fields, and the lens quoting or silent.
+
+    The lens line used to be an apology about models. It is now whatever the cited passages can
+    honestly lend — his sentence, verbatim — or a plain statement that nothing quotable matched.
+    """
     lens = card.get("lens") or {}
     sl = card.get("standard_lens") or {}
     stance = (card.get("verdict") or "hold").lower()
+    quoted = grounding.quote(citations, card.get("question") or "")
+    if quoted:
+        lens_text = quoted["text"]
+        lens_source = {"kind": "quote", "video_id": quoted["video_id"], "stamp": quoted["stamp"],
+                       "url": quoted["url"], "terms": quoted["terms"], "missing": quoted["missing"],
+                       "kept": 1, "dropped": 0}
+    else:
+        lens_text = grounding.silence(citations)
+        lens_source = {"kind": "silence", "kept": 0, "dropped": 0}
     return {
         "stance": stance,
         "analysis": (
@@ -134,32 +149,22 @@ def _template(card: dict, reason: str) -> dict:
             f"{sl.get('action', 'unclear')}. Position size follows the computed score, "
             "not the strength of this opinion."
         ),
-        "lens_opinion": (
-            "No model wrote this line. The opinion shown is assembled from the card's own "
-            "fields, which is why it sounds mechanical — it is."
-        ),
+        "lens_opinion": lens_text,
+        "lens_grounding": lens_source,
         "agreement": (card.get("disagreement") or {}).get("summary", "") or "Not assessed.",
         "falsifier": (card.get("falsifiers") or [""])[0],
         "generated_by": f"deterministic template ({reason})",
     }
 
 
-def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45.0,
-            tenant: Any | None = None) -> dict:
-    prov = provider(tenant)
-    if not prov["key"]:
-        return _template(card, prov.get("problem") or "no key configured")
-    # A key is not consent to send data out. Hosted providers need the explicit opt-in flag;
-    # a tenant's own adapter runs on infrastructure the tenant already controls, so it does not.
-    if prov["kind"] == "adapter" and not endpoint_allowed(prov["base"]):
-        log.warning("refused adapter endpoint for tenant %s", prov.get("tenant"))
-        return _template(card, "adapter endpoint refused")
-    if prov["kind"] == "hosted" and os.environ.get("MMDESK_ALLOW_CLOUD_LLM") != "1":
-        return _template(card, "cloud model disabled")
+def context_for(card: dict, citations: list[dict] | None = None) -> dict:
+    """Exactly what a model is shown: the computed card and the passages the page cites.
 
-    # The question is the caller's text and the passages are the tenant's material; both are
-    # sent as data inside one JSON document and the system prompt fixes the output keys.
-    context = {
+    The question is the caller's text and the passages are the tenant's material; both go out as
+    data inside one document and the system prompt fixes the output keys. The training-set builder
+    renders through the same function, so an adapter is trained in the shape it is asked.
+    """
+    return {
         "instrument": card.get("instrument"),
         "mode": card.get("mode"),
         "computed_verdict": card.get("verdict"),
@@ -173,6 +178,22 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
             for c in (citations or [])[:4]
         ],
     }
+
+
+def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45.0,
+            tenant: Any | None = None) -> dict:
+    prov = provider(tenant)
+    if not prov["key"]:
+        return _template(card, prov.get("problem") or "no key configured", citations)
+    # A key is not consent to send data out. Hosted providers need the explicit opt-in flag;
+    # a tenant's own adapter runs on infrastructure the tenant already controls, so it does not.
+    if prov["kind"] == "adapter" and not endpoint_allowed(prov["base"]):
+        log.warning("refused adapter endpoint for tenant %s", prov.get("tenant"))
+        return _template(card, "adapter endpoint refused", citations)
+    if prov["kind"] == "hosted" and os.environ.get("MMDESK_ALLOW_CLOUD_LLM") != "1":
+        return _template(card, "cloud model disabled", citations)
+
+    context = context_for(card, citations)
 
     payload = {
         "model": prov["model"],
@@ -218,6 +239,15 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
             out["stance"] = stance if stance in STANCES else (card.get("verdict") or "hold").lower()
             if not any(out[k] for k in _OPINION_KEYS):
                 raise ValueError("completion carried none of the expected fields")
+            # The lens voice is his sentence or it is not shown. The system prompt asks for that;
+            # this enforces it — a sentence the model wrote that is not in a cited passage is
+            # removed here, whoever wrote the rest of the opinion.
+            found, dropped = grounding.verified(out["lens_opinion"], citations)
+            kept = len(found)
+            if not found:
+                found = [grounding.silence(model_wrote=True)]
+            out["lens_opinion"] = " ".join(found)
+            out["lens_grounding"] = {"kind": "model", "kept": kept, "dropped": dropped}
             out["generated_by"] = label if attempt == 1 else f"{label} (retry {attempt})"
             return out
         except Exception as exc:  # noqa: BLE001 - a model failure must not break the card
@@ -226,4 +256,4 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
             last = type(exc).__name__
             log.warning("opinion attempt %s via %s failed: %s", attempt, prov["kind"], exc)
 
-    return _template(card, f"model failed: {last}")
+    return _template(card, f"model failed: {last}", citations)

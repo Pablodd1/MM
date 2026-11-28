@@ -370,9 +370,9 @@ function renderOpinion(body){
     ? 'When you ask, this card is sent to the configured model provider.'
     : 'No model is configured on this host, so you get a deterministic reading, labelled as such.'));
   if (LENS_LABEL){
-    bodyEl.append(el('p', 'note', 'The lens voice reads the passages that matched this question, and '
-      + 'says so when they are silent. It is a computed reading in the lens\'s framework — never that '
-      + 'person\'s own words.'));
+    bodyEl.append(el('p', 'note', 'The lens voice quotes the passages that matched this question: the '
+      + 'author\'s own sentence, word for word, with its timestamp. When nothing quotable matched, it '
+      + 'says so. It never paraphrases and never speaks beyond what was published.'));
   }
   box.append(bodyEl);
   out.append(box);
@@ -390,17 +390,32 @@ function renderOpinion(body){
         ? 'Template — no model wrote this.'
         : 'AI-written (' + by + ').'));
       bodyEl.append(heading('Analysis'), el('p', null, d.analysis || ''));
-      // The heading must say who wrote the reading below it.
-      bodyEl.append(heading(isTemplate
-        ? 'Lens reading (template)'
-        : 'Lens reading (model-written from the cited passages — not the author\'s words)'));
+      // The heading must say who wrote the reading below it — and whether every line of it was
+      // found in the passages the page cites.
+      const gnd = d.lens_grounding || {};
+      const removed = gnd.dropped
+        ? '; ' + gnd.dropped + ' sentence' + (gnd.dropped === 1 ? '' : 's') + ' removed as not found there' : '';
+      bodyEl.append(heading(gnd.kind === 'quote'
+        ? 'Lens reading (the author\'s words, quoted from the matched passage)'
+        : isTemplate
+          ? 'Lens reading (template)'
+          : 'Lens reading (model-written — only sentences found in the cited passages are shown' + removed + ')'));
       bodyEl.append(el('p', null, d.lens_opinion || ''));
+      if (gnd.kind === 'quote' && gnd.missing && gnd.missing.length){
+        bodyEl.append(el('p', 'note', 'Found by keyword match. This quote never mentions: '
+          + gnd.missing.join(', ') + '. Check that it answers the question.'));
+      }
       bodyEl.append(heading('Do the voices agree?'), el('p', null, d.agreement || ''));
       bodyEl.append(heading('What would prove this wrong'), el('p', null, d.falsifier || ''));
       const cits = (d.citations || []).filter(c => safeUrl(c.url));
       if (cits.length){
         bodyEl.append(heading('Passages that matched (keyword match, relevance not verified)'));
-        cits.forEach(c => bodyEl.append(link('[' + (c.synthetic ? 'note' : c.stamp) + '] ' + (c.video_title || c.video_id), safeUrl(c.url))));
+        // One passage per line: inline, the links ran together into one unreadable chain.
+        cits.forEach(c => {
+          const row = el('p');
+          row.append(link('[' + (c.synthetic ? 'note' : c.stamp) + '] ' + (c.video_title || c.video_id), safeUrl(c.url)));
+          bodyEl.append(row);
+        });
       }
     }catch (err){ bodyEl.append(el('p', 'err', explain(err))); }
     finally{ btn.disabled = false; btn.textContent = 'Ask again'; }
