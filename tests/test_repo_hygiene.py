@@ -22,7 +22,8 @@ KEY_SHAPES = (
     re.compile(rb"\bsbp_[0-9a-f]{30,}"),
     re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
 )
-LOCAL_STATE = ("corpus/", "data/", "models/", "trainenv/", "audio/", "transcripts/", "runtime/")
+LOCAL_STATE = ("corpus/", "data/", "models/", "trainenv/", "audio/", "transcripts/", "reels/",
+               "runtime/")
 LARGE = 2 * 1024 * 1024
 
 
@@ -53,7 +54,7 @@ def test_no_local_state_is_tracked():
 
 def test_the_deploy_bundle_excludes_what_must_not_be_uploaded():
     ignored = (ROOT / ".vercelignore").read_text(encoding="utf-8")
-    for line in ("corpus/", "data/", "models/", "trainenv/", ".env"):
+    for line in ("corpus/", "data/", "models/", "trainenv/", "reels/", ".env"):
         assert line in ignored, line
 
 

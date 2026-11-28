@@ -13,6 +13,7 @@ data/
 models/
 trainenv/
 runtime/
+reels/
 *.db
 .vercel/
 

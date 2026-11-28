@@ -14,7 +14,12 @@ Chunking is sentence-aligned and overlapping, because a quote cut mid-sentence i
 Notes have no recording to point into, so their timestamps are sequential placeholders; the
 index marks them ``synthetic`` and the card labels them as notes rather than as moments.
 
+A tenant that receives material more than once keeps each batch as a named source under
+``corpus/<tenant>/sources/`` and this script rebuilds the index from all of them. The first time
+that happens, an index written the old way is adopted as a source rather than replaced.
+
     python scripts/ingest_corpus.py --tenant acme --src ./material --title "Acme method"
+    python scripts/ingest_corpus.py --tenant acme --src ./more --source second-batch
 """
 
 from __future__ import annotations
@@ -29,10 +34,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from collections import Counter  # noqa: E402
-
+from mmdesk import corpus as corpus_mod  # noqa: E402
 from mmdesk import tenants as tenant_mod  # noqa: E402
-from retrieval import tokens  # noqa: E402
 
 CHUNK_CHARS = 900
 OVERLAP_SENTENCES = 1
@@ -109,6 +112,9 @@ def main() -> int:
     ap.add_argument("--src", required=True, help="file or folder of material")
     ap.add_argument("--title", default="", help="catalogue title used in /health")
     ap.add_argument("--out", default="")
+    ap.add_argument("--source", default="",
+                    help="keep this material as one named source under sources/ and rebuild the "
+                         "index from every source (required once a tenant has sources/)")
     args = ap.parse_args()
 
     # The id becomes a directory name. Anything that is not a plain id could write the index
@@ -143,29 +149,24 @@ def main() -> int:
         return 2
 
     out_dir = Path(args.out) if args.out else ROOT / "corpus" / args.tenant
-    out_dir.mkdir(parents=True, exist_ok=True)
-    # The index format is not raw text: it carries a term-frequency map so search does not have to
-    # tokenise every passage on every query. Plain rows produce an index that loads and then fails
-    # at the first search (KeyError: 'tf') — write the map here.
-    with (out_dir / "passages.jsonl").open("w", encoding="utf-8") as fh:
-        for i, row in enumerate(rows):
-            row = dict(row)
-            row["id"] = f"{row['video_id']}-{int(row['start_s'])}-{i}"
-            row["tf"] = dict(Counter(tokens(row["text"])))
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if corpus_mod.has_sources(out_dir) and not args.source:
+        # This tenant's material is kept as separate sources and the index is built from all of
+        # them. Writing the index directly would silently drop every source but this one.
+        print(f"{out_dir / corpus_mod.SOURCE_DIR} keeps this tenant's material as separate sources, "
+              "and the index is built from all of them. Replacing it would drop every other "
+              "source. Pass --source <name> to add this material alongside the rest.")
+        return 2
+    if args.source:
+        if not corpus_mod.SOURCE_NAME.match(args.source):
+            print(f"source name must be 1-48 lower-case letters, digits, '-' or '_': {args.source!r}")
+            return 2
+        corpus_mod.add_source(out_dir, args.source, rows, title=args.title)
+    else:
+        corpus_mod.write_index(out_dir, rows, title=args.title)
 
     videos = {r["video_id"] for r in rows}
-    meta_path = out_dir / "video-meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    for vid in videos:
-        secs = max((r["start_s"] for r in rows if r["video_id"] == vid), default=0)
-        meta.setdefault(vid, {"title": args.title or vid, "duration": secs + 120,
-                              "synthetic": any(r.get("synthetic") for r in rows
-                                                if r["video_id"] == vid)})
-    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-
     print(json.dumps({"tenant": args.tenant, "passages": len(rows), "sources": len(files),
-                      "videos": len(videos), "written": str(out_dir / "passages.jsonl")}, indent=2))
+                      "videos": len(videos), "written": str(out_dir / corpus_mod.INDEX)}, indent=2))
     return 0
 
 

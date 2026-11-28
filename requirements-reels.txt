@@ -1,0 +1,4 @@
+# Learning reels into a tenant (scripts/learn_reels.py). Local only; nothing here is
+# installed on Vercel. ffmpeg must also be on the PATH - it is not a pip package here.
+faster-whisper>=1.1
+yt-dlp>=2025.1

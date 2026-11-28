@@ -2,6 +2,7 @@
 corpus/
 audio/
 transcripts/
+reels/
 data/
 models/
 trainenv/
