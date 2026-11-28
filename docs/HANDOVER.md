@@ -44,9 +44,10 @@ offers a second opinion on demand — from a hosted model or from a tenant's own
   `C:\Users\GAMEPOWER\projects\moneymark-research`.
 - Live demo: `https://mmark-sepia.vercel.app/` — Vercel builds from the public repo.
 
-**Size**: ~6,100 lines of application code, ~4,000 lines of tests,
-**304 tests passing, 2 skipped** on a clean clone (the skips need the private index and say so).
-`ruff check .` is clean; CI runs lint, a compile pass and the tests on every push.
+**Size**: ~7,500 lines of application and tooling code, ~4,700 lines of tests,
+**368 tests passing, 2 skipped** on a clean clone (the skips need optional models — the reranker's,
+and faster-whisper with a system voice — and say so). `ruff check .` is clean; CI runs lint, a
+compile pass and the tests on every push.
 
 ### Works, verified
 
@@ -59,7 +60,10 @@ offers a second opinion on demand — from a hosted model or from a tenant's own
 | Two-lens reconciliation with explicit disagreement, all twelve lens/standard pairings | `mmdesk/decision.reconcile`, surfaced in every card and covered by tests (a bullish lens next to a "mixed" standard read used to fall through to "both lenses are negative") |
 | Per-tenant BM25 retrieval, vocabulary gate, adaptive citation floor | `mmdesk/retrieval_shim.py`, verified with a 1-passage tenant and an absent-topic refusal |
 | Verbatim quote with timestamp, contiguous-span guarantee | `/api/lens`, `mmdesk/persona.best_span` |
-| On-demand second opinion, two voices, digit ban + retry + labelled template | `/api/opinion`; live shows `deterministic template (cloud egress disabled …)` |
+| On-demand second opinion, two voices, digit ban + retry + labelled template | `/api/opinion`; live shows `deterministic template (cloud egress disabled …)`. The lens voice is a verbatim sentence from the cited passages or a plain silence, enforced for models too (`mmdesk/grounding.py`); measured on the real corpus over 14 questions: 11 quoted, 5 squarely on point, 3 silences |
+| Consent screen: the method against the author's own money | `mmdesk/consent.py`; holds 763 of the 10,810 real passages and leaves 28 with nothing quotable. Two phrasings it missed were found on the first real reel and are under test |
+| Reels: links or the owner's export → local transcription → screen → saved source → rebuilt index | `scripts/learn_reels.py`; one real public reel fetched through the public embed, transcribed on this machine and screened end to end |
+| A tenant with several sources keeps all of them | `mmdesk/corpus.py`; adding a batch adopts an index written the old way instead of replacing it. Rebuilding the Money Mark index with it is byte-identical |
 | Provider routing: tenant adapter → hosted model → template | `mmdesk/opinion.provider` |
 | Tenancy: registry, 404 on unknown, per-tenant journals, audit rows | `mmdesk/tenants.py`, `tests/test_tenants.py` |
 | Adapter gate: candidate vs active, agreement ≥ 0.85 + leakage-free | `activate_adapter`, `scripts/promote_adapter.py`, 409 on refusal |
@@ -87,7 +91,8 @@ offers a second opinion on demand — from a hosted model or from a tenant's own
 - No point-in-time fundamentals; no corporate-action ledger beyond `auto_adjust`.
 - No backtester; no closed journal horizons, therefore **no performance claim anywhere**.
 - No VLM screenshot parsing (deliberate).
-- No CI (no GitHub Actions), no linter config, no type-check gate.
+- No type-check gate.
+- The Instagram reels are not learned yet: the profile cannot be listed without a login, so the links or the owner's export have to arrive first (`docs/CONSENT.md`, 2026-11-28).
 - No schema migrations; SQLite is created on first use.
 - No structured logging or metrics beyond `request_id` in the payload.
 - No i18n (English only), no accessibility audit.
@@ -314,22 +319,30 @@ Current UI debt
 3. Per-tenant quota + cost ledger (`mmdesk/llm.py`, `mmdesk/opinion.py`).
 4. ✅ CI: `.github/workflows/ci.yml` (lint, compile check, tests; a hygiene test guards secrets).
 5. Rename repo/host away from "MM".
+6. Get the Instagram reels in: links from someone logged in, or the owner's data export; and
+   confirm with him what "aside from the financial investment information" covers
+   (`docs/CONSENT.md`, 2026-11-28). `scripts/learn_reels.py` is waiting for them.
 
 **P1 — makes it a product**
 
-6. Chart rendering from typed levels (`lightweight-charts`).
-7. Claim-test endpoint (`POST /api/selftest/claims`) running the reviewer checklist as assertions.
-8. Provider circuit breaker + staleness badge (`mmdesk/data.py`).
-9. Per-tenant golden set for retrieval, generated from that tenant's corpus (`eval/`).
-10. Mobile + print stylesheet; hide the mic when voice is unavailable.
+7. Chart rendering from typed levels (`lightweight-charts`).
+8. Claim-test endpoint (`POST /api/selftest/claims`) running the reviewer checklist as assertions.
+9. Provider circuit breaker + staleness badge (`mmdesk/data.py`).
+10. Per-tenant golden set for retrieval, generated from that tenant's corpus (`eval/`).
+11. Mobile + print stylesheet; hide the mic when voice is unavailable.
+12. Retrieval for paraphrased questions. The lens voice is only as good as the match, and four of
+    fourteen real questions matched a passage that shares their words without answering them
+    (`docs/KNOWN-LIMITATIONS.md` §13).
 
 **P2 — the interesting work**
 
-11. LoRA-vs-RAG blind A/B harness: does the adapter beat base model + prompt + retrieved examples on
-    voice fidelity and decision agreement? Ship the adapter only if it wins.
-12. Screener (Qlib, MIT) as an offline nightly job, never in the request path.
-13. Probabilistic cone as a labelled artefact with coverage tests; never an input to sizing.
-14. Trajectory export (ShareGPT) from journal + opinion pairs for monthly retraining.
+13. LoRA-vs-RAG blind A/B harness: does the adapter beat base model + prompt + retrieved examples on
+    voice fidelity and decision agreement? Ship the adapter only if it wins. For the *lens* voice the
+    lookup wins by construction (`docs/FINETUNE-PLAN.md`, 2026-11-28); the question is still open for
+    the analysis voice.
+14. Screener (Qlib, MIT) as an offline nightly job, never in the request path.
+15. Probabilistic cone as a labelled artefact with coverage tests; never an input to sizing.
+16. Trajectory export (ShareGPT) from journal + opinion pairs for monthly retraining.
 
 ---
 
@@ -347,3 +360,11 @@ Current UI debt
   says it earns its cost?
 - **Deletion policy:** how does a tenant's data get removed from an adapter? (Retrain without it is
   the only honest answer today.)
+- **What Mark set aside.** On 2026-11-28 the owner relayed approval to take everything from his
+  Instagram account "aside from the information about the financial investment". The build treats
+  his own positions, trades and results as the thing set aside and withholds them. If he meant the
+  stock picks too, the reels need the wider hold before any is indexed.
+- **Is the second opinion to be fine-tuned after all?** The build says no for the lens voice
+  (`docs/FINETUNE-PLAN.md`, 2026-11-28): a model may only say what the lookup already says exactly.
+  The two honest uses of a fine-tune — an offline analysis voice, and a style model labelled as
+  paraphrase — are the owner's call, and the second needs a written release first.

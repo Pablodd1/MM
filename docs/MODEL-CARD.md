@@ -54,6 +54,11 @@ A 3B cannot run on Vercel. Live hosting needs a GPU endpoint (HF Inference Endpo
 Together/Fireworks LoRA hosting). The same OpenAI-shaped interface means that is a configuration
 change, not a rewrite.
 
+**Serving, 2026-11-28.** The app now asks an adapter for up to 400 tokens at temperature zero —
+its request used to let the local server's 220-token default cut the answer off — and removes any
+lens sentence it cannot find in the cited passages. This adapter writes no lens voice: it was
+trained on the decision schema, which has none, and the page shows a plain silence there.
+
 ## Reproduce
 
 ```bash

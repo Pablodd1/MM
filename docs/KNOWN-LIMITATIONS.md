@@ -115,3 +115,43 @@ Grading is implemented and tested: gap fills, intrabar stops, split-adjusted dat
 action flags, and horizons that grade only once they have closed. What it does not have is *time*:
 no 30/90/180/365-day horizon has elapsed on real calls, so any accuracy claim would be invented,
 and none is made.
+
+## 13. The lens voice is only as good as the match (2026-11-28)
+
+The second opinion's lens line is his own sentence from the cited passages or a plain silence.
+That makes it honest by construction and only as useful as keyword retrieval. Measured on the
+real corpus over 14 questions: 11 quoted, 5 squarely on point (asked where to put a stop, it
+returns his own sentence on why he dislikes stop-loss orders, with its timestamp), 3 honest
+silences, and 4 quotes that share the question's words without answering it — all four retrieval
+misses of the kind §11 records ("when should I sell half my position" finds a company selling half
+its assets). The page names the words such a quote leaves out (`lens_grounding.missing`), which is
+a label, not a fix. Widening the candidate pool with the card's own hits changed nothing on any of
+the 12 questions tried, so it was not shipped.
+
+## 14. The boundary screen is a rule, not a guarantee (2026-11-28)
+
+`mmdesk/consent.py` withholds sentences that disclose the author's own positions. On the 10,810
+passages of the approved corpus it holds 763 (7.1%) and leaves 28 with nothing quotable at all. A
+sample of what it holds is mostly real disclosures with some false alarms (a prediction he says
+he made, next to the year he made it). It misses anything phrased without a figure or a ranking word: the
+first real reel taught it two ways of saying where a holding ranks in his book, and it will
+miss the next phrasing nobody has written a test for.
+
+Where it applies: to what the lens voice *selects* to say, and to what the reels script indexes.
+The list of matched passages on the card still shows each retrieved passage whole, as it always
+has.
+
+## 15. Instagram reels cannot be listed without a login (2026-11-28)
+
+A logged-out visitor is served a profile's bio and post count and nothing else. This project does
+not log in, borrow a session, or present itself as one of Instagram's apps, so the reels have to
+arrive as links or as the owner's export. One public reel was fetched, transcribed and screened
+end to end through `scripts/learn_reels.py`. The parser for the owner's data export has only been
+exercised on fixtures shaped like the documented export, because no real export has been run yet.
+
+## 16. The GPU pipeline has not run on this machine (2026-11-28)
+
+The Layer 2 training needs about 7 GB of download (CUDA build of PyTorch plus a base model). The
+connection available measured about 0.2 MB/s against three unrelated servers, a four-hour
+download, so no training was attempted here. The GPU is also 4 GB with 1.2 GB taken by the
+desktop, where the documented adapter uses a 3B base that needs more; a 1.5B base would fit.

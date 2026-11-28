@@ -22,13 +22,13 @@ second opinion are deterministic templates that say no model wrote them.
 ## Tests
 
 ```bash
-.venv/Scripts/python.exe -m pytest -q        # 304 passed, 2 skipped
+.venv/Scripts/python.exe -m pytest -q        # 368 passed, 2 skipped
 ```
 
-The two skips are calibration tests that need `corpus/passages.jsonl`. That file is tenant
-material and is deliberately not committed; the rest of the suite runs against a small
-synthetic corpus that ships with the repo, so a fresh clone is green. `ruff check .` is clean
-and runs in CI (`.github/workflows/ci.yml`).
+The two skips are tests of optional models a fresh clone does not install: one needs the
+reranker's model, one needs faster-whisper, a system voice and ffmpeg. The rest of the suite runs
+against a small synthetic corpus that ships with the repo, so a fresh clone is green. `ruff check .`
+is clean and runs in CI (`.github/workflows/ci.yml`).
 
 ## How a question becomes a card
 
@@ -54,7 +54,10 @@ and runs in CI (`.github/workflows/ci.yml`).
    intrabar stops, and grades horizons only once they have closed. A horizon is never frozen
    from a partial window.
 7. **Second opinion.** `/api/opinion` re-reads the card and answers in two voices. It does not
-   journal: asking twice must not count the question twice in the track record.
+   journal: asking twice must not count the question twice in the track record. The lens voice is
+   the author's own sentence from the passages the card cites, or a plain statement that nothing
+   quotable matched — never a paraphrase. With a model, each lens sentence is checked against the
+   cited passages first and removed if it is not there.
 
 ### Semantic reranker (optional, measured)
 
@@ -159,19 +162,59 @@ python scripts/ingest_corpus.py --tenant mm --src corpus/mm-source.jsonl --title
 ```
 
 Then the page reads "Money Mark (proxy score)", the second-opinion panel asks "What would
-Money Mark do?", the card quotes his actual passages with clickable timestamps, and the
-attribution line appears in the banner. The lens quotes verbatim or refuses; a question about
-something the material never covers is refused by name, not answered by invention.
+Money Mark do?", and the attribution line appears in the banner.
+
+**What that panel answers.** The lens voice is his own sentence, word for word, from the passage
+the question matched, with its timestamp — or a plain statement that nothing quotable matched.
+Without a model key, which is every deployment this project has, the sentence is chosen by rule:
+the run of adjacent sentences that best covers the question's words. Asked where to put a stop on
+the real corpus, it returns his own sentence on why he dislikes stop-loss orders, with its
+timestamp. With a model the same rule is enforced: a lens sentence the model wrote
+that is not in a cited passage is removed before it is shown. A quote that leaves out words of the
+question says which (`lens_grounding.missing`).
+
+**What it will not quote.** `mmdesk/consent.py` separates the method from the man's own money.
+His rules are stated in the first person and so are his holdings; a sentence that discloses a
+position, a trade or a result is never offered as the lens voice. Published stock picks are
+counted but kept, unless the owner says otherwise.
 
 **This demo is local-first.** The corpus is un-gitted by design, and on a serverless host the
 tenant registry does not persist — so the branded experience works on a machine that holds the
 material, while the public deployment stays generic. A hosted branded demo needs either the
 owner's decision to ship the corpus (public) or a host with persistent storage.
 
-**The fine-tuned adapter ("trained on his material")** is a separate step — see Layer 2 below.
-The retrieval lens needs no training: it quotes. The adapter learns the *decision framework*
-and requires the GPU training environment; the pipeline is documented and repaired, but the
-training and serving scripts have not been executed end to end on the review machine.
+### Adding the Instagram reels
+
+Instagram does not list a profile to a logged-out visitor, and this project does not log in,
+borrow a session, or present itself as one of Instagram's apps. A single public reel *is* readable
+through Instagram's public embed — the page any website is allowed to show — so the links have to
+come from someone who is logged in: the account owner's own data export ("Download your
+information"), or a list of links pasted by hand.
+
+```bash
+pip install -r requirements-reels.txt            # plus ffmpeg on the PATH
+# a trial run that lists what it would learn and transcribes nothing
+python scripts/learn_reels.py --tenant mm --src "<downloads>/instagram-export.zip" --dry-run
+# the owner's export (complete), or any folder or zip of saved videos
+python scripts/learn_reels.py --tenant mm --src "<downloads>/instagram-export.zip"
+# or public reel links, one per line, fetched one at a time through the public embed
+python scripts/learn_reels.py --tenant mm --links reels-links.txt
+```
+
+Each video is transcribed on this machine (`faster-whisper`, `small` by default), screened, and
+saved as a named source under `corpus/mm/sources/` with a manifest per video; the index is then
+rebuilt from every source, so adding reels never drops the videos that were there first. A passage
+the screen withholds is written to `corpus/mm/held/<source>.jsonl` with its reason, and
+`--release FILE` lets a named passage back in. Verified end to end on a real public reel; that
+first one was held whole, because it is him describing a purchase and where it sits in his book.
+
+**On fine-tuning the second opinion.** It is not fine-tuned, and `docs/FINETUNE-PLAN.md` records
+why. Anything a model may write for the lens has to be found in his transcripts before it is
+shown, so whatever passes that check the lookup already says — exactly, with the timestamp — and
+a model-written line may not carry a figure, which rules out his most quotable rules. What a
+fine-tune could add beyond that is paraphrase, which is the one thing his permission does not
+cover. The adapter in Layer 2 below learns the app's own decision policy; it has never spoken
+for him.
 
 ## Deployment
 

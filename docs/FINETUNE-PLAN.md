@@ -85,3 +85,28 @@ switching between a hosted base model and the fine-tune is configuration, not co
 - **Consent scope** — `docs/CONSENT.md` covers name, likeness, voice and content for the demo;
   it does not cover a trained voice or a model presented as his judgment. Written release needed
   before either ships publicly.
+
+## Update — 2026-11-28: why the second opinion is not a fine-tune
+
+The owner asked for the "What would Money Mark do?" button to be a model fine-tuned on his
+reels. It is not, and the reason is structural rather than a matter of effort:
+
+1. **Whatever a model may say, the lookup already says.** The app now checks every lens sentence a
+   model writes against the cited passages and removes it if it is not there (`mmdesk/grounding.py`).
+   A sentence that passes that check is one the passages contain — which the deterministic path
+   quotes exactly, in no time, with the timestamp.
+2. **A model-written line may not carry a figure**, and his most quotable rules do ("a ten to one
+   risk reward"). The deterministic quote is under no such rule, because a quoted figure is his.
+3. **What a fine-tune adds beyond that is paraphrase** — new sentences in his style. That is
+   putting words in his mouth, and it is the one thing his permission does not cover.
+
+Measured on the real corpus the same day (14 questions through `/api/opinion`): 11 answered with
+his sentence, 5 of them squarely on point; 3 honest silences; the misses are retrieval misses,
+which is where the next hour belongs. The adapter above (Model A) is trained on synthetic cases
+labelled by the engine and has never spoken for him: trained on the decision schema, it left the
+lens voice empty, which the page now renders as a plain silence.
+
+A fine-tune is still the right tool for two things, neither of them this button: an **offline
+analysis voice** (teacher-written reasoning distilled into a local adapter, as v0.1 was) and, with
+a written release, a **style** model that is labelled as paraphrase. Both need a GPU: the 16 GB
+card this plan was written for, or a patient evening on a 4 GB laptop.

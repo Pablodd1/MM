@@ -97,6 +97,14 @@ computed numbers, never emitting a digit.
 **May not:** fetch, compute, price, size, or invent a quote. Those remain Layer 1's job, and the
 digit guard rejects any response that tries.
 
+**Does not: speak for the tenant.** `/api/opinion` asks for five voices, among them a
+`lens_opinion` "in the material's voice". An adapter trained on the decision schema answers
+`stance`, `reasoning`, `falsifier`; the opinion layer reads `reasoning` as its analysis and the lens
+stays empty, which the page renders as a plain silence. That is deliberate. The lens voice is a
+sentence found in the tenant's own material (`mmdesk/grounding.py`), and a model's attempt at it is
+kept only where it matches the cited passages. `docs/FINETUNE-PLAN.md` (2026-11-28) records why the
+lens is not fine-tuned.
+
 **Measured, on a 3B QLoRA trained for ~10 minutes:** 0.983 stance agreement with the engine on 60
 held-out cases, 0.983 digit-free prose. That is fidelity to a rule table, **not** evidence of
 investment skill — see `docs/MODEL-CARD.md`.
