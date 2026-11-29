@@ -62,6 +62,9 @@ _OPINION_KEYS = {
 }
 STANCES = {"add", "hold", "trim", "pass"}
 
+# How long to wait for a tenant's own adapter. Hosted models keep the default timeout.
+ADAPTER_TIMEOUT = 120.0
+
 # Cloud metadata endpoints. An adapter's base_url is an operator-supplied request target, so it
 # is never allowed to point at the instance's own metadata service.
 _BLOCKED_HOSTS = {"metadata.google.internal", "metadata.azure.internal", "100.100.100.200"}
@@ -200,6 +203,12 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
         return _template(card, "adapter endpoint refused", citations)
     if prov["kind"] == "hosted" and os.environ.get("MMDESK_ALLOW_CLOUD_LLM") != "1":
         return _template(card, "cloud model disabled", citations)
+
+    if prov["kind"] == "adapter":
+        # The hosted timeout is sized for an API. A tenant's own adapter runs on hardware the
+        # tenant controls, and a laptop GPU answers in single-digit tokens per second: on an
+        # RTX 3050 a full opinion took 35 to 60 seconds, and every call timed out.
+        timeout = max(timeout, ADAPTER_TIMEOUT)
 
     context = context_for(card, citations)
 

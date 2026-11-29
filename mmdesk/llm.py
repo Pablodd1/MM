@@ -240,6 +240,10 @@ def narrate(card: dict, corpus_hits: list[dict], config: LLMConfig | None = None
         kind = "adapter"
         cfg = LLMConfig(api_key=endpoint["key"], base_url=endpoint["base"],
                         model=endpoint["model"])
+        # One voice, asked the same way every time: sampling only added variance to it. And a
+        # tenant's own adapter runs on hardware the tenant controls, where a laptop GPU answers
+        # in single-digit tokens per second, so it is given the time an API would not need.
+        cfg.temperature, cfg.timeout = 0.0, 120.0
         label = f"adapter {endpoint.get('tenant') or ''}".strip()
     else:
         kind = "hosted"
@@ -272,6 +276,10 @@ def narrate(card: dict, corpus_hits: list[dict], config: LLMConfig | None = None
             {"role": "user", "content": json.dumps(context, default=str)},
         ],
     }
+    if endpoint is not None:
+        # Five lines in one object. The local adapter server's default of 220 tokens cut the
+        # caveat off the end, and the answer then failed to parse.
+        payload["max_tokens"] = 400
     url = f"{cfg.base_url.rstrip('/')}/chat/completions"
 
     last_error = ""

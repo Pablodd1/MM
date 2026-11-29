@@ -209,3 +209,43 @@ def test_a_tenant_without_an_adapter_never_reaches_another_tenants_adapter(monke
     _tenant_with_adapter(monkeypatch)
     stranger = tenants.create("strangerlens", "Stranger lens")
     assert opinion.provider(stranger)["kind"] == "hosted"
+
+
+def _capture_post(monkeypatch, content: str) -> list[dict]:
+    """Replace `httpx.post`; return every request, with where it went and how long it would wait."""
+    seen: list[dict] = []
+
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
+        seen.append(dict(json, _timeout=timeout, _url=url))
+        return Reply(content)
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    return seen
+
+
+ADAPTER = {"key": "local", "base": "http://127.0.0.1:8899/v1", "model": "mm-lens", "tenant": "mm"}
+
+
+def test_a_tenants_adapter_is_asked_for_the_narrative_the_same_way_every_time(monkeypatch):
+    """It was sampled at the hosted model's temperature, given no allowance for the answer's
+    length, and waited for with an API's timeout. A laptop GPU answers an adapter in single-digit
+    tokens per second, so on a 4 GB card every call timed out."""
+    seen = _capture_post(monkeypatch, CLEAN)
+
+    out = llm.narrate(CARD, [], endpoint=ADAPTER)
+
+    assert out["generated_by"].startswith("adapter mm")
+    assert seen[0]["_url"] == "http://127.0.0.1:8899/v1/chat/completions"
+    assert seen[0]["temperature"] == 0.0 and seen[0]["max_tokens"] == 400
+    assert seen[0]["_timeout"] == 120.0
+
+
+def test_a_hosted_model_keeps_its_own_sampling_and_time_for_the_narrative(monkeypatch):
+    seen = _capture_post(monkeypatch, CLEAN)
+    monkeypatch.setenv("MMDESK_LLM_KEY", "xai-" + "1" * 20)
+    monkeypatch.delenv("MMDESK_ALLOW_CLOUD_LLM", raising=False)
+
+    llm.narrate(CARD, [])
+
+    assert seen[0]["temperature"] == 0.2 and "max_tokens" not in seen[0]
+    assert seen[0]["_timeout"] == 60.0

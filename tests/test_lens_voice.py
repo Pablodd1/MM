@@ -133,7 +133,7 @@ def _stub_model(monkeypatch, content: str) -> list:
             return {"choices": [{"message": {"content": content}}]}
 
     def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
-        calls.append(json)
+        calls.append(dict(json, _timeout=timeout))
         return Reply()
 
     monkeypatch.setattr(httpx, "post", fake_post)
@@ -238,6 +238,7 @@ def test_an_adapter_is_asked_deterministically_with_room_for_every_voice(monkeyp
     assert out["generated_by"] == "adapter mm"
     assert calls[0]["temperature"] == 0.0, "one voice, asked the same way every time"
     assert calls[0]["max_tokens"] == 400, "the local server's default of 220 cut the answer off"
+    assert calls[0]["_timeout"] == 120.0, "an API's timeout was too short for a laptop GPU"
 
 
 def test_a_hosted_model_keeps_its_sampling_and_also_gets_room(monkeypatch):
@@ -248,6 +249,7 @@ def test_a_hosted_model_keeps_its_sampling_and_also_gets_room(monkeypatch):
     opinion.opinion(CARD, _citations(PASSAGES[0]), tenant=None)
 
     assert calls[0]["temperature"] == 0.3 and calls[0]["max_tokens"] == 400
+    assert calls[0]["_timeout"] == 45.0, "a hosted model keeps the timeout sized for it"
 
 
 def test_the_context_a_model_sees_is_the_card_and_the_cited_passages():

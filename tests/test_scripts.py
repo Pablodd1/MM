@@ -259,6 +259,32 @@ def test_the_adapter_server_loads_each_tenant_under_its_own_name(tmp_path, monke
 
 
 
+def test_the_adapter_server_can_load_a_small_base_unquantised(monkeypatch):
+    """It loaded 4-bit and nothing else. On a 4 GB card with a small base, the whole model in
+    16-bit generated at twice the speed (8.4 against 4.5 tokens per second, measured)."""
+    load_calls: list[dict] = []
+    fake_torch = ModuleType("torch")
+    fake_torch.bfloat16 = "bfloat16"
+    fake_transformers = ModuleType("transformers")
+    fake_transformers.BitsAndBytesConfig = lambda **kwargs: SimpleNamespace(**kwargs)
+    fake_transformers.AutoModelForCausalLM = SimpleNamespace(
+        from_pretrained=lambda *a, **k: (load_calls.append(k), object())[1])
+    fake_transformers.AutoTokenizer = SimpleNamespace(from_pretrained=lambda *a, **k: object())
+    for name, module in (("torch", fake_torch), ("transformers", fake_transformers)):
+        monkeypatch.setitem(sys.modules, name, module)
+
+    serve = _load("serve_precision_under_test", "scripts/serve_lens.py")
+
+    serve._load_base("fake/base")
+    assert "quantization_config" in load_calls[0] and load_calls[0]["dtype"] == "bfloat16"
+
+    serve._precision = "16bit"
+    serve._bases.clear()
+    serve._load_base("fake/base")
+    assert "quantization_config" not in load_calls[1], "the whole model, unquantised"
+    assert load_calls[1]["device_map"] == {"": 0}
+
+
 # ---------------------------------------------------------------- what is no longer in the repo
 
 @pytest.mark.parametrize("gone", [

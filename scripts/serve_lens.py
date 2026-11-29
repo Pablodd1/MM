@@ -48,6 +48,13 @@ _loaded: set[tuple[str, str]] = set()         # (base id, tenant id) already loa
 MAX_BODY_BYTES = 64 * 1024
 MAX_NEW_TOKENS = 600
 
+# How the base model is loaded. 4-bit is the default: it is how a 3B base fits on a 16 GB card
+# next to everything else. For a small base on a small card the whole model in 16-bit is faster
+# at generation, roughly twice (8.4 against 4.5 tokens per second on an RTX 3050 Laptop, with
+# 1.24 GB against 0.57 GB of video memory; measured 2026-11-28).
+PRECISIONS = ("4bit", "16bit")
+_precision = "4bit"
+
 
 def _load_tokenizer(base: str, adapter_path: Path | None):
     from transformers import AutoTokenizer
@@ -64,11 +71,12 @@ def _load_base(base: str):
 
     if base in _bases:
         return _bases[base]
-    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                             bnb_4bit_compute_dtype=torch.bfloat16,
-                             bnb_4bit_use_double_quant=True)
-    model = AutoModelForCausalLM.from_pretrained(base, quantization_config=bnb,
-                                                 device_map={"": 0}, torch_dtype=torch.bfloat16)
+    load: dict[str, Any] = {"device_map": {"": 0}, "dtype": torch.bfloat16}
+    if _precision != "16bit":
+        load["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
+    model = AutoModelForCausalLM.from_pretrained(base, **load)
     tok = _load_tokenizer(base, None)
     _bases[base] = (model, tok)
     return model, tok
@@ -206,11 +214,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
+    global _precision
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8899)
+    ap.add_argument("--precision", default="4bit", choices=PRECISIONS,
+                    help="16bit loads the whole model unquantised: about twice the generation "
+                         "speed for a small base, for about twice the video memory")
     ap.add_argument("--host", default="127.0.0.1",
                     help="loopback by default; this server has no authentication")
     args = ap.parse_args()
+    _precision = args.precision
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
     if args.host not in ("127.0.0.1", "localhost", "::1"):
@@ -222,6 +235,7 @@ def main() -> int:
     if not active:
         print("no active adapters registered — register a candidate and promote it first")
     print(f"tenants with active adapters: {active or 'none'}", flush=True)
+    print(f"base models loaded in {_precision}", flush=True)
     print(f"listening on http://{args.host}:{args.port}/v1", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
     return 0
