@@ -1,0 +1,16 @@
+# The GPU training environment (Layer 2): scripts/train_decision_lora.py and scripts/serve_lens.py.
+# Local only; nothing here is installed on Vercel.
+#
+# Install torch for your CUDA build BEFORE the rest, or you get the CPU-only wheel. With uv:
+#   uv venv trainenv --python 3.12
+#   uv pip install --python trainenv/Scripts/python.exe --index-url https://download.pytorch.org/whl/cu128 torch==2.9.1
+#   uv pip install --python trainenv/Scripts/python.exe -r requirements-train.txt
+#
+# Pinned to what the training smoke run was measured on, 2026-11-28: RTX 3050 Laptop (4 GB),
+# CUDA 12.8, ten steps on Qwen2.5-0.5B-Instruct in 69 s, 1.62 GB peak video memory.
+accelerate==1.16.0
+bitsandbytes==0.50.2
+datasets==5.2.0
+peft==0.22.0
+torch==2.9.1
+transformers==5.24.1

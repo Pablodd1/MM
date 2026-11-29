@@ -1,14 +1,22 @@
-"""QLoRA fine-tune of the decision voice on a 16 GB card.
+"""QLoRA fine-tune of the decision voice.
 
-Built for the RTX 5070 Ti (Blackwell, sm_120): torch cu128 is required, and the script refuses to
-start if CUDA is not actually usable rather than discovering it an hour into the run.
+Written for a 16 GB card (an RTX 5070 Ti, which needs the cu128 build of torch) and measured on a
+4 GB laptop card as well (RTX 3050 Laptop, 2026-11-28): ten steps on a half-billion-parameter base
+took 69 s and a peak of 1.62 GB of video memory. The script refuses to start if CUDA is not usable
+rather than discovering it an hour into the run.
 
-Smoke first, always:
-    trainenv/Scripts/python.exe scripts/train_decision_lora.py --smoke
+The environment is `requirements-train.txt`; its header says to install torch for your CUDA build
+before the rest. The default base fits a 16 GB card; on a 4 GB one pass
+`--base Qwen/Qwen2.5-0.5B-Instruct`.
+
+Smoke first, always. It prints seconds per step and peak video memory, which is what says whether
+a card can train at all:
+    trainenv/Scripts/python.exe scripts/train_decision_lora.py --smoke --tenant acme         --base Qwen/Qwen2.5-0.5B-Instruct
 Then the real run:
-    trainenv/Scripts/python.exe scripts/train_decision_lora.py --epochs 3
+    trainenv/Scripts/python.exe scripts/train_decision_lora.py --tenant acme --epochs 3
 
-The adapter is written to models/mm-decision-lora/. The base model is not modified.
+The adapter is written to models/<tenant>/ (models/mm-decision-lora/ without --tenant). The base
+model is not modified.
 """
 
 from __future__ import annotations
@@ -18,13 +26,18 @@ import contextlib
 import json
 import os
 import re
+import sys
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Run as a script, the import path holds scripts/ and not the project. `--register` imports the
+# registry, so it failed with ModuleNotFoundError every time it was used as the docs show it.
+sys.path.insert(0, str(ROOT))
+
 OUT_DIR = ROOT / "models" / "mm-decision-lora"
-REPORT = ROOT / "data" / "train-report.json"
 
 BASE = "Qwen/Qwen2.5-3B-Instruct"
 
@@ -84,6 +97,24 @@ def load_cases(path: Path) -> list[dict]:
     return rows
 
 
+def last_training_loss(history: list[dict]) -> float | None:
+    """The last logged training loss, as a number, or None when none was logged.
+
+    Two things about the trainer's log bit here. Its metrics arrive as formatted strings, so
+    rounding one raised TypeError — in any run long enough to log, which is after the training
+    and before the report. And a run shorter than the logging interval records no per-step loss
+    at all, only the closing summary's mean.
+    """
+    for key in ("loss", "train_loss"):
+        for entry in reversed(history):
+            if key in entry:
+                try:
+                    return round(float(entry[key]), 4)
+                except (TypeError, ValueError):
+                    return None
+    return None
+
+
 def train(args: argparse.Namespace) -> int:
     import torch
     from datasets import Dataset
@@ -98,7 +129,7 @@ def train(args: argparse.Namespace) -> int:
     )
 
     if not torch.cuda.is_available():
-        print("CUDA unavailable — refusing to start. Install cu128 wheels into trainenv.")
+        print("CUDA unavailable — refusing to start. See the header of requirements-train.txt.")
         return 2
     major, minor = torch.cuda.get_device_capability(0)
     print(f"gpu {torch.cuda.get_device_name(0)} · sm_{major}{minor} · "
@@ -149,7 +180,7 @@ def train(args: argparse.Namespace) -> int:
                              bnb_4bit_compute_dtype=torch.bfloat16,
                              bnb_4bit_use_double_quant=True)
     model = AutoModelForCausalLM.from_pretrained(base, quantization_config=bnb,
-                                                 device_map={"": 0}, torch_dtype=torch.bfloat16)
+                                                 device_map={"": 0}, dtype=torch.bfloat16)
     if args.eval_only:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, str(OUT_DIR))
@@ -183,7 +214,7 @@ def train(args: argparse.Namespace) -> int:
             save_steps=max(50, steps // 3),
             save_total_limit=2,
             bf16=True,
-            gradient_checkpointing=True,
+            activation_checkpointing=True,
             optim="paged_adamw_8bit",
             report_to=[],
             remove_unused_columns=False,
@@ -195,13 +226,19 @@ def train(args: argparse.Namespace) -> int:
 
         if args.smoke:
             print(f"smoke: {steps} steps, batch 1 × accum {args.grad_accum}, len {args.max_len}")
+            started = time.monotonic()
             trainer.train()
             print("smoke ok — loss", trainer.state.log_history[-1])
+            # The two numbers that say whether a card can train at all: how long a step takes,
+            # and the most video memory the run needed. "It ran" is not a measurement.
+            seconds = time.monotonic() - started
+            print(f"smoke measured — {seconds:.0f}s for {steps} steps "
+                  f"({seconds / steps:.1f}s per step), peak video memory "
+                  f"{torch.cuda.max_memory_allocated() / 1024**3:.2f} GB", flush=True)
             return 0
 
         trainer.train()
-        final_loss = next((h.get("loss") for h in reversed(trainer.state.log_history)
-                           if "loss" in h), None)
+        final_loss = last_training_loss(trainer.state.log_history)
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         model.save_pretrained(str(OUT_DIR))
         tok.save_pretrained(str(OUT_DIR))
@@ -252,16 +289,19 @@ def train(args: argparse.Namespace) -> int:
         **agreement_metrics(expected_labels, predictions, digit_free),
         "adapter": _shown(OUT_DIR),
         "steps": steps,
-        "final_train_loss": round(final_loss, 4) if final_loss else None,
+        "final_train_loss": final_loss,
         "samples": samples,
         # True because the run aborts above when any held-out prompt appears in training.
         "leakage_free": True,
     }
-    REPORT.parent.mkdir(parents=True, exist_ok=True)
-    REPORT.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    # Beside the adapter it describes. One fixed path served every tenant and every run, so the
+    # last run overwrote the rest, and it ignored both --out-dir and MMDESK_DATA_DIR.
+    report_path = OUT_DIR / "train-report.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("parsed", "stance_agreement", "digit_free_rate")},
                      indent=2))
-    print("report:", _shown(REPORT))
+    print("report:", _shown(report_path))
 
     if args.register and args.tenant:
         from mmdesk import tenants

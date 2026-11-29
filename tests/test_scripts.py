@@ -85,6 +85,29 @@ def test_the_trainer_counts_an_unparseable_output_as_disagreement():
     assert trainer.agreement_metrics([], [], 0)["stance_agreement"] is None
 
 
+def test_the_final_loss_is_a_number_whatever_the_trainer_logged():
+    """The trainer logs its metrics as formatted strings, so rounding one raised TypeError — in
+    any run long enough to log a per-step loss, which is after the training and before the
+    report. A run shorter than the logging interval records only the closing summary's mean."""
+    trainer = _load("trainer_loss_under_test", "scripts/train_decision_lora.py")
+    long_run = [{"loss": "3.873", "step": 10}, {"loss": "2.393", "step": 20},
+                {"train_runtime": "70.2", "train_loss": "3.011", "step": 20}]
+    assert trainer.last_training_loss(long_run) == 2.393
+    assert trainer.last_training_loss([{"train_runtime": "68.9", "train_loss": "3.011", "step": 8}]) == 3.011
+    assert trainer.last_training_loss([{"loss": 1.5}]) == 1.5
+    assert trainer.last_training_loss([]) is None
+    assert trainer.last_training_loss([{"loss": "n/a"}]) is None
+
+
+def test_the_trainer_can_reach_the_registry_and_writes_its_report_beside_the_adapter():
+    """Found by running it. `--register` imports the registry and failed with ModuleNotFoundError
+    every time it was used as the docs show it: run as a script, the import path holds scripts/
+    and not the project. And one fixed report path served every tenant and every run."""
+    source = (ROOT / "scripts" / "train_decision_lora.py").read_text(encoding="utf-8")
+    assert "sys.path.insert(0, str(ROOT))" in source
+    assert 'OUT_DIR / "train-report.json"' in source and "REPORT =" not in source
+
+
 def test_the_trainer_reads_the_tenants_own_dataset():
     """The builder writes data/<tenant>/; the trainer read one fixed file regardless."""
     source = (ROOT / "scripts" / "train_decision_lora.py").read_text(encoding="utf-8")
@@ -233,6 +256,7 @@ def test_the_adapter_server_loads_each_tenant_under_its_own_name(tmp_path, monke
     assert "bnb_4bit_quant_type" in log["config"][0], "the keyword that crashed loading"
     with pytest.raises(KeyError):
         serve.resolve("nobody-lens")
+
 
 
 # ---------------------------------------------------------------- what is no longer in the repo
