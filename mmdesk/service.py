@@ -42,6 +42,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 from . import context as context_mod
 from . import conversation as conversation_mod
+from . import grounding as grounding_mod
 from . import opinion as opinion_mod
 from . import persona as persona_mod
 from . import rerank as rerank_mod
@@ -509,6 +510,8 @@ def _build_response(request: AnalyzeRequest, request_id: str,
     data = card.to_dict()
     # Market context: the regime this setup sits in, fetched and labelled, never a signal input.
     data["context"] = context_mod.market_context()
+    # The lens voice on the card itself, not only behind the second-opinion button.
+    data["lens_quote"] = grounding_mod.quote(hits, request.question or "")
     if not hits:
         data["corpus_refusal"] = refusal_reason(tenant.id)
 

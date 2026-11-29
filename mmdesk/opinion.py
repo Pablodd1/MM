@@ -151,7 +151,15 @@ def _template(card: dict, reason: str, citations: list[dict] | None = None) -> d
     lens = card.get("lens") or {}
     sl = card.get("standard_lens") or {}
     stance = (card.get("verdict") or "hold").lower()
-    lens_text, lens_source = _lookup_lens(citations, card.get("question") or "")
+    precomputed = card.get("lens_quote")
+    if isinstance(precomputed, dict) and precomputed.get("text"):
+        lens_text, lens_source = precomputed["text"], {
+            "kind": "quote", "video_id": precomputed.get("video_id"),
+            "stamp": precomputed.get("stamp"), "url": precomputed.get("url"),
+            "terms": precomputed.get("terms", []), "missing": precomputed.get("missing", []),
+            "kept": 1, "dropped": 0}
+    else:
+        lens_text, lens_source = _lookup_lens(citations, card.get("question") or "")
     return {
         "stance": stance,
         "analysis": (

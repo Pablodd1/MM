@@ -280,6 +280,23 @@ def quoted_tenant(tmp_path, stub_market):
     return "quote"
 
 
+def test_the_card_carries_the_lens_quote_for_the_page(quoted_tenant):
+    """The point-of-view block renders from the card itself, without the ask button."""
+    from fastapi.testclient import TestClient
+
+    from mmdesk import service
+
+    # AAPL, not the stub ticker: the card searches question + ticker, and the synthetic corpus
+    # has no word "stub" — the vocabulary gate would refuse the whole search.
+    body = TestClient(service.app).post(
+        "/api/analyze", json={"ticker": "AAPL", "question": "what is the cheat code for risk reward"},
+        headers={"X-Tenant": quoted_tenant}).json()
+
+    quote = body["lens_quote"]
+    assert quote and quote["text"]
+    assert any(quote["text"] in c["text"] for c in body["corpus_hits"]),         "the card's quote must come from a passage the card shows"
+
+
 def test_without_a_model_the_second_opinion_answers_in_his_words(quoted_tenant):
     from fastapi.testclient import TestClient
 

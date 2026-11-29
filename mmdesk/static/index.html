@@ -263,9 +263,28 @@ function render(d){
   v.append(el('span', 'note', d.mode + ' · last bar ' + (g.price_bar || 'unknown') + ' · fetched ' + String(g.as_of || '').slice(0, 16).replace('T', ' ')));
   out.append(v);
   out.append(el('p', 'note', 'Rule output, not advice.'));
-  out.append(el('p', null, d.verdict_reason || ''));
+  const RECOMMEND = {add: 'Add to this position — the score and the reward-to-risk both clear the bar.',
+                     hold: 'Hold — the odds are acceptable, but there is no edge worth adding to.',
+                     trail: 'Trail — manage the exit rather than add at these odds.',
+                     pass: 'Pass — no position fits inside the stated limits.',
+                     trim: 'Trim — reduce the position at these odds.'};
+  out.append(el('p', null, 'Recommendation: ' + (RECOMMEND[d.verdict] || d.verdict)));
+  if (d.verdict_reason) out.append(el('p', 'note', 'Because: ' + d.verdict_reason));
   if (d.mode === 'intraday') out.append(el('div', 'warn', 'Intraday mode ran on daily bars. It is indicative only.'));
 
+  const lq = d.lens_quote || null;
+  if (LENS_LABEL && lq && lq.text){
+    const q = el('div', 'ai');
+    q.append(heading('What ' + LENS_LABEL + ' says'));
+    q.append(el('p', null, '"' + lq.text + '"'));
+    const metas = [];
+    if (lq.stamp) metas.push(lq.stamp);
+    if (lq.video_title) metas.push(lq.video_title);
+    if (metas.length) q.append(el('p', 'note', metas.join(' · ')));
+    if (lq.missing && lq.missing.length) q.append(el('p', 'note', 'Found by keyword match; this quote never mentions: ' + lq.missing.join(', ') + '.'));
+    q.append(el('p', 'note', 'Quoted from the material — never a paraphrase.'));
+    out.append(q);
+  }
   out.append(heading((lens.label || 'Reference lens') + ' (proxy score)'));
   out.append(kv('Score', (lens.score_10 ?? '?') + ' / 10'));
   if (lens.score_meta && lens.score_meta.source) out.append(el('p', 'note', 'Score source: ' + lens.score_meta.source));
