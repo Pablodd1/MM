@@ -55,6 +55,13 @@ trainenv/Scripts/python.exe scripts/serve_lens.py --port 8899
 curl localhost:8899/v1/models          # only tenants with an *active* adapter appear
 ```
 
+**Environment, and what it costs.** `requirements-train.txt` pins the training environment; its
+header says to install torch for your CUDA build before the rest. Smoke before a real run —
+`--smoke` prints seconds per step and peak video memory, which is what says whether a card can
+train at all. On a 4 GB laptop card (RTX 3050 Laptop, 2026-11-28) ten steps on a
+half-billion-parameter base took 69 s and 1.62 GB. The chain above was run there from end to end,
+and running it fixed four faults that reading had missed (`docs/KNOWN-LIMITATIONS.md` §16).
+
 The app routes automatically: `mmdesk.opinion.provider(tenant)` prefers an active adapter and falls
 back to the hosted model (only with `MMDESK_ALLOW_CLOUD_LLM=1`) and then to the labelled template.
 

@@ -57,7 +57,12 @@ change, not a rewrite.
 **Serving, 2026-11-28.** The app now asks an adapter for up to 400 tokens at temperature zero —
 its request used to let the local server's 220-token default cut the answer off — and removes any
 lens sentence it cannot find in the cited passages. This adapter writes no lens voice: it was
-trained on the decision schema, which has none, and the page shows a plain silence there.
+trained on the decision schema, which has none, so the page falls back to the lookup's quote.
+
+**Measured on a 4 GB laptop, the same day.** The whole chain was run there with a
+half-billion-parameter base and one epoch, which is not this adapter: it learned the shape of an
+answer and not the rule (every answer "hold", agreement 0.25, refused by the gate). The
+measurements are in `docs/KNOWN-LIMITATIONS.md` §16.
 
 ## Reproduce
 

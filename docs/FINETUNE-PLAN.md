@@ -108,5 +108,7 @@ lens voice empty, which the page now renders as a plain silence.
 
 A fine-tune is still the right tool for two things, neither of them this button: an **offline
 analysis voice** (teacher-written reasoning distilled into a local adapter, as v0.1 was) and, with
-a written release, a **style** model that is labelled as paraphrase. Both need a GPU: the 16 GB
-card this plan was written for, or a patient evening on a 4 GB laptop.
+a written release, a **style** model that is labelled as paraphrase. Both need a GPU. A 4 GB laptop card does train
+(measured the same day: ten steps on a half-billion-parameter base in 69 s) but serves slowly, at
+5 to 8 tokens per second (`docs/KNOWN-LIMITATIONS.md` §16); the 16 GB card this plan was written
+for is the comfortable one.

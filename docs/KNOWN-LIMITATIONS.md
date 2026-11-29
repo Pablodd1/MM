@@ -149,9 +149,31 @@ arrive as links or as the owner's export. One public reel was fetched, transcrib
 end to end through `scripts/learn_reels.py`. The parser for the owner's data export has only been
 exercised on fixtures shaped like the documented export, because no real export has been run yet.
 
-## 16. The GPU pipeline has not run on this machine (2026-11-28)
+## 16. Layer 2 on a 4 GB laptop: it trains, and it serves slowly (2026-11-28)
 
-The Layer 2 training needs about 7 GB of download (CUDA build of PyTorch plus a base model). The
-connection available measured about 0.2 MB/s against three unrelated servers, a four-hour
-download, so no training was attempted here. The GPU is also 4 GB with 1.2 GB taken by the
-desktop, where the documented adapter uses a 3B base that needs more; a 1.5B base would fit.
+The GPU pipeline had never been executed end to end. On 2026-11-28 it was, on an RTX 3050 Laptop
+(4 GB, 1.2 GB of it taken by the desktop), with the environment pinned in `requirements-train.txt`:
+
+- **It trains.** Ten steps on a half-billion-parameter base took 69 s and a peak of 1.62 GB of
+  video memory. One epoch over 80 cases (8 steps) took 68 s; evaluating its 12 held-out cases took
+  116 s, about 9.6 s per case.
+- **Running it found four faults**, none of them visible by reading. `--register` could not import
+  the registry and had never worked as the docs show it. The report rounded a loss the trainer now
+  logs as a string, which would have crashed any run long enough to log one — after the training,
+  before the report. Every tenant's report overwrote one fixed file. And two calls were on their
+  way out of the library. All four are fixed and under test.
+- **One epoch is not a model.** It learned the shape of an answer (twelve of twelve parsed, every
+  one digit-free) and not the rule: every answer was "hold", agreement 0.25, and the promotion gate
+  refused it — the first time the gate has been exercised by a real candidate.
+- **Serving is the slow part.** The adapter server generated at 4.5 tokens per second with its 4-bit
+  load and 8.4 with the whole model in 16-bit (`--precision 16bit`; about twice the video memory, so
+  for a small base only). A full opinion is 200 to 400 tokens: half a minute when the adapter answers
+  well, twice that when it has to be asked again. The app now waits 120 s for a tenant's own adapter
+  instead of the 45 s sized for an API.
+- **A misbehaving adapter cannot damage a card.** Through the app, the one-epoch adapter wrote prose
+  for the narrative and figures for the opinion. Each was asked once more, then replaced by the
+  template and labelled as such, with the author's quoted sentence intact.
+
+Not measured: an adapter of any quality on this machine. The 3B base the model card uses does not
+fit 4 GB; a 1.5B base was not downloaded, on a line running at 0.4 MB/s. Nor the speed of a larger
+GPU with this stack.

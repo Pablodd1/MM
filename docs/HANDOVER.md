@@ -44,10 +44,10 @@ offers a second opinion on demand — from a hosted model or from a tenant's own
   `C:\Users\GAMEPOWER\projects\moneymark-research`.
 - Live demo: `https://mmark-sepia.vercel.app/` — Vercel builds from the public repo.
 
-**Size**: ~7,500 lines of application and tooling code, ~4,700 lines of tests,
-**368 tests passing, 2 skipped** on a clean clone (the skips need optional models — the reranker's,
-and faster-whisper with a system voice — and say so). `ruff check .` is clean; CI runs lint, a
-compile pass and the tests on every push.
+**Size**: ~7,600 lines of application and tooling code, ~4,900 lines of tests,
+**373 tests passing, 4 skipped** on a bare clone; 377 with the private index and the optional models
+present (each skip says what it needs). `ruff check .` is clean; CI runs lint, a compile pass and
+the tests on every push.
 
 ### Works, verified
 
@@ -67,8 +67,8 @@ compile pass and the tests on every push.
 | Provider routing: tenant adapter → hosted model → template | `mmdesk/opinion.provider` |
 | Tenancy: registry, 404 on unknown, per-tenant journals, audit rows | `mmdesk/tenants.py`, `tests/test_tenants.py` |
 | Adapter gate: candidate vs active, agreement ≥ 0.85 + leakage-free | `activate_adapter`, `scripts/promote_adapter.py`, 409 on refusal |
-| Layer 2 training pipeline (dataset → QLoRA → eval → register) | Repaired in this pass: the builder failed on import, the trainer read one fixed dataset whatever the tenant, and its agreement rate ignored unparseable output (five correct answers and five unparsable scored as 1.0). The 0.983 figure was measured on the earlier build. The GPU paths compile and the routing is tested with stand-ins; the server itself has **not** been run end to end on the review machine. |
-| Multi-tenant adapter server, OpenAI-compatible | `scripts/serve_lens.py`; refuses non-active adapters |
+| Layer 2 training pipeline (dataset → QLoRA → eval → register) | Repaired in this pass: the builder failed on import, the trainer read one fixed dataset whatever the tenant, and its agreement rate ignored unparseable output (five correct answers and five unparsable scored as 1.0). The 0.983 figure was measured on the earlier build. Run end to end on 2026-11-28 on a 4 GB laptop — train, evaluate, save, register, gate, serve, and the app calling the adapter (`docs/KNOWN-LIMITATIONS.md` §16). Running it found and fixed four faults, among them a `--register` that had never worked as documented. |
+| Multi-tenant adapter server, OpenAI-compatible | `scripts/serve_lens.py`; refuses non-active adapters. Run with the real stack on a 4 GB card: 4.5 tokens per second in its 4-bit load, 8.4 with `--precision 16bit` |
 | Journal with gap-aware grading from fetched OHLC; horizons grade only once closed; levels rescaled when the fetched series was adjusted since the call | `mmdesk/journal.py`, `/api/journal/grade`. Earlier behaviour froze a one-day move as every horizon's outcome if graded early, dropped the first session after an evening call, and read a 2-for-1 split as a 50% stop-out — all fixed with regression tests. `/api/journal/score` is a what-if that never writes. |
 | Local voice loop (Whisper STT + Kokoro TTS) | `/api/voice`, `/api/voice/selftest`; **501 where there is no GPU**, and the UI now hides the mic in that case instead of offering a broken button |
 | Single-page UI: analyze (with optional levels and valuation lines), opinion, journal (per-browser scope), crowd, grade | `mmdesk/static/index.html`, verified end to end in a real browser. There is **no tenant switch input**; a tenant is named in the URL (`?tenant=`). The UI previously read card keys that no longer existed and rendered an empty lens block — fixed and now pinned by a contract test that renders a real response and checks every field the page reads. |
@@ -83,7 +83,7 @@ compile pass and the tests on every push.
 | Voice | Entirely local; unavailable on the deployed host. Never claimed to work there. |
 | Chart input | Image is stored as a reference and **refused as a number source** by design; typed levels required. No candlestick rendering yet. |
 | Crowd simulation | Six deterministic styles + influence model (`/api/crowd/talk`); it is a sensitivity check, labelled as such, not a forecast. |
-| Adapter | Trained on synthetic cases labelled by the shipped engine. That is fidelity to the rule table, **not** investment skill. Not hosted live. |
+| Adapter | Trained on synthetic cases labelled by the shipped engine. That is fidelity to the rule table, **not** investment skill. Not hosted live. On a 4 GB laptop it serves at 5 to 8 tokens per second, so a second opinion takes from half a minute to two. |
 
 ### Does not exist yet
 

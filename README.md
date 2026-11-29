@@ -22,13 +22,15 @@ second opinion are deterministic templates that say no model wrote them.
 ## Tests
 
 ```bash
-.venv/Scripts/python.exe -m pytest -q        # 368 passed, 2 skipped
+.venv/Scripts/python.exe -m pytest -q        # 373 passed, 4 skipped on a bare clone
 ```
 
-The two skips are tests of optional models a fresh clone does not install: one needs the
-reranker's model, one needs faster-whisper, a system voice and ffmpeg. The rest of the suite runs
-against a small synthetic corpus that ships with the repo, so a fresh clone is green. `ruff check .`
-is clean and runs in CI (`.github/workflows/ci.yml`).
+Four tests skip on a machine that lacks what they need, and each says what: two calibration tests
+want the private index (`corpus/passages.jsonl` — tenant material, deliberately not committed), one
+wants the reranker's model and one wants faster-whisper, a system voice and ffmpeg. With the index
+restored, 375 pass; with everything present, 377. Everything else runs against a small synthetic
+corpus that ships with the repo, so a fresh clone is green. `ruff check .` is clean and runs in CI
+(`.github/workflows/ci.yml`).
 
 ## How a question becomes a card
 
@@ -125,9 +127,14 @@ trainenv/Scripts/python.exe scripts/serve_lens.py --port 8899
 
 The training target is labelled by the shipped engine, so the adapter learns the app's own
 policy; the training-set builder refuses to write any target containing a numeral. See
-`docs/LAYER2.md` and `docs/MODEL-CARD.md`. The GPU paths were reviewed and compile; the
-routing is tested with stand-ins, but the server itself has not been run end to end on this
-machine.
+`docs/LAYER2.md` and `docs/MODEL-CARD.md`.
+
+The environment is `requirements-train.txt`, pinned to what was measured. The chain was run end
+to end on 2026-11-28 on a 4 GB laptop (`docs/KNOWN-LIMITATIONS.md` §16): ten steps on a
+half-billion-parameter base took 69 s and 1.62 GB of video memory, and serving is the slow part,
+at 5 to 8 tokens per second. Smoke before a real run — `--smoke` prints seconds per step and peak
+video memory — and serve a small base with `serve_lens.py --precision 16bit`, about twice the
+speed.
 
 ## Configuration
 
@@ -170,8 +177,9 @@ Without a model key, which is every deployment this project has, the sentence is
 the run of adjacent sentences that best covers the question's words. Asked where to put a stop on
 the real corpus, it returns his own sentence on why he dislikes stop-loss orders, with its
 timestamp. With a model the same rule is enforced: a lens sentence the model wrote
-that is not in a cited passage is removed before it is shown. A quote that leaves out words of the
-question says which (`lens_grounding.missing`).
+that is not in a cited passage is removed before it is shown, and if nothing verifiable is left,
+the lookup's own quote is used. A model can add to the lens voice; it cannot leave it worse than
+no model. A quote that leaves out words of the question says which (`lens_grounding.missing`).
 
 **What it will not quote.** `mmdesk/consent.py` separates the method from the man's own money.
 His rules are stated in the first person and so are his holdings; a sentence that discloses a
