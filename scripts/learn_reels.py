@@ -40,6 +40,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -193,7 +194,8 @@ def fetch(item: Item, raw_dir: Path, tool: str = "yt-dlp", sleep: float = 2.0) -
     template = str(raw_dir / "%(id)s.%(ext)s")
     # A file already fetched by an earlier run is kept: an interrupted batch of a hundred and
     # ninety reels must not start over.
-    if find_media(raw_dir, item.code) is not None and (raw_dir / f"{item.code}.info.json").exists():
+    media = find_media(raw_dir, item.code)
+    if media is not None and media.stat().st_size > 50_000             and (raw_dir / f"{item.code}.info.json").exists():
         pass
     else:
         candidates = [item.url]
@@ -267,7 +269,7 @@ def _title(item: Item, caption: str) -> str:
 
 def learn(tenant_id: str, items: list[Item], source: str, transcribe_fn=transcribe,
           hold: tuple[str, ...] = consent.DEFAULT_HOLD, release: set[str] | None = None,
-          raw_root: Path | None = None) -> dict:
+          raw_root: Path | None = None, pause: float = 0.0) -> dict:
     """Transcribe, screen and save every video as one named source; rebuild the tenant's index.
 
     A video that fails is recorded and skipped: one bad reel must not cost the other hundred and
@@ -325,6 +327,10 @@ def learn(tenant_id: str, items: list[Item], source: str, transcribe_fn=transcri
         manifest.append(entry)
         print(f"[{i}/{len(items)}] {item.code} {result['duration']:.0f}s -> "
               f"{entry['passages']} passages, {entry['held']} held", flush=True)
+        if pause and i < len(items):
+            # Instagram soft-blocks bursts of embed requests with stub answers; a walk of the
+            # whole profile has to read like a person, not a fetch loop.
+            time.sleep(pause)
 
     # The review file is written whatever happened: a run that indexed nothing is the run whose
     # held passages a person most needs to read.
@@ -374,6 +380,8 @@ def main() -> int:
                     help=f"categories to withhold for review, comma-separated: {', '.join(consent.CATEGORIES)}")
     ap.add_argument("--release", default="", help="file of passage keys (<code>#<second>) to let back in")
     ap.add_argument("--limit", type=int, default=0, help="learn only the first N (for a trial run)")
+    ap.add_argument("--pause", type=float, default=0.0,
+                    help="seconds between items; Instagram soft-blocks bursts of embed requests")
     ap.add_argument("--dry-run", action="store_true", help="list what would be learned; transcribe nothing")
     args = ap.parse_args()
 
@@ -420,7 +428,8 @@ def main() -> int:
         result["model"] = tag
         return result
 
-    summary = learn(args.tenant, items, args.source, transcribe_fn=run, hold=hold, release=release)
+    summary = learn(args.tenant, items, args.source, transcribe_fn=run, hold=hold, release=release,
+                    pause=args.pause)
     print(json.dumps(summary, indent=2))
     shutil.rmtree(workdir, ignore_errors=True)
     return 0 if summary.get("learned") else 2

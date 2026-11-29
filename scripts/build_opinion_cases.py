@@ -151,7 +151,7 @@ def analysis_in_words(card: dict) -> str:
                 f"{trend_word} and {share} the measures supporting a long.")
         limit = LIMIT.get(str(risk.get("capped_by")), "the score")
         size = (f"Position size follows the score and is limited by {limit}, and at the stop the open "
-                f"risk would use {_budget_share(risk)} the risk budget.")
+                f"risk would use {_budget_share(risk)} the stated risk budget.")
     return f"{why} {size}"
 
 
@@ -161,7 +161,8 @@ def _budget_share(risk: dict) -> str:
         share = float(used) / float(budget)
     except (TypeError, ValueError, ZeroDivisionError):
         return "none of"
-    return "about the whole" if share > 0.9 else "most of" if share > 0.6 else "about half of" if share > 0.3 else "a small part of"
+    return ("about the whole of" if share > 0.9 else "most of" if share > 0.6
+            else "about half of" if share > 0.3 else "a small part of")
 
 
 def agreement_in_words(card: dict) -> str:
@@ -227,10 +228,14 @@ def build_case(tenant, rng: random.Random, index: int) -> dict | None:
     }
     if any(ch.isdigit() for value in answer.values() for ch in value):
         return None
-    # The training input compresses what the app sends at answer time: the lens line quotes the
-    # one passage it comes from, so that passage stays whole and the others are cut to a look.
-    # At runtime the model still receives the full context from `opinion.context_for` — a
-    # superset of what it trained on.
+    # The training input compresses what the app sends at answer time, because the sequence
+    # length is what a small card pays for: measured at full length, a step cost 77.6 s and a
+    # real run 23 hours. The model's targets only ever talk about the decision fields, so the
+    # training input keeps those and drops the rest: the context block (the answers never
+    # mention VIX or the curve), the rule citations and exits (URLs and lists the prose never
+    # references), and the un-quoted passages cut to a look. The quoted passage stays whole —
+    # the lens line quotes it. At runtime the model still receives the full context from
+    # `opinion.context_for`, a superset of what it trained on.
     context = opinion.context_for(card, hits)
     quoted_id = quoted["video_id"] if quoted else None
     trimmed = []
@@ -238,8 +243,19 @@ def build_case(tenant, rng: random.Random, index: int) -> dict | None:
         if citation.get("video_id") == quoted_id:
             trimmed.append(citation)
         else:
-            trimmed.append(dict(citation, text=str(citation.get("text") or "")[:280]))
+            trimmed.append(dict(citation, text=str(citation.get("text") or "")[:120]))
     context["cited_passages"] = trimmed
+    context.pop("context", None)
+    lens = context.get("lens") or {}
+    for heavy in ("exits", "cited_rules"):
+        lens.pop(heavy, None)
+    context["lens"] = {k: v for k, v in lens.items()
+                       if k in ("score_10", "action", "position_pct", "shares", "alert",
+                                "capped_by")}
+    std = context.get("standard_lens") or {}
+    context["standard_lens"] = {k: std.get(k) for k in
+                                ("action", "trend", "charts_supported", "charts_against",
+                                 "measures_evaluated") if k in std}
 
     return {
         "messages": [
