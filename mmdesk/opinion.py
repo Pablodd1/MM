@@ -123,6 +123,22 @@ def _has_digit(text: str) -> bool:
     return any(ch.isdigit() for ch in text)
 
 
+def _lookup_lens(citations: list[dict] | None, question: str) -> tuple[str, dict]:
+    """The lens voice without a model: a sentence from the cited passages, or silence.
+
+    Used by the template, and as the floor under a model. Whatever a model may add to the lens
+    voice, it can never leave it worse than this: an adapter trained on the decision schema
+    writes no lens line at all, and with a model active the template is not used.
+    """
+    quoted = grounding.quote(citations, question)
+    if quoted:
+        return quoted["text"], {
+            "kind": "quote", "video_id": quoted["video_id"], "stamp": quoted["stamp"],
+            "url": quoted["url"], "terms": quoted["terms"], "missing": quoted["missing"],
+            "kept": 1, "dropped": 0}
+    return grounding.silence(citations), {"kind": "silence", "kept": 0, "dropped": 0}
+
+
 def _template(card: dict, reason: str, citations: list[dict] | None = None) -> dict:
     """The second opinion with no model: the card's own fields, and the lens quoting or silent.
 
@@ -132,15 +148,7 @@ def _template(card: dict, reason: str, citations: list[dict] | None = None) -> d
     lens = card.get("lens") or {}
     sl = card.get("standard_lens") or {}
     stance = (card.get("verdict") or "hold").lower()
-    quoted = grounding.quote(citations, card.get("question") or "")
-    if quoted:
-        lens_text = quoted["text"]
-        lens_source = {"kind": "quote", "video_id": quoted["video_id"], "stamp": quoted["stamp"],
-                       "url": quoted["url"], "terms": quoted["terms"], "missing": quoted["missing"],
-                       "kept": 1, "dropped": 0}
-    else:
-        lens_text = grounding.silence(citations)
-        lens_source = {"kind": "silence", "kept": 0, "dropped": 0}
+    lens_text, lens_source = _lookup_lens(citations, card.get("question") or "")
     return {
         "stance": stance,
         "analysis": (
@@ -245,13 +253,20 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
                 raise ValueError("completion carried none of the expected fields")
             # The lens voice is his sentence or it is not shown. The system prompt asks for that;
             # this enforces it — a sentence the model wrote that is not in a cited passage is
-            # removed here, whoever wrote the rest of the opinion.
+            # removed here, whatever else it wrote.
             found, dropped = grounding.verified(out["lens_opinion"], citations)
-            kept = len(found)
-            if not found:
-                found = [grounding.silence(model_wrote=True)]
+            if found:
+                lens_source = {"kind": "model", "kept": len(found), "dropped": dropped}
+            else:
+                # The floor: a model that wrote nothing the passages contain leaves the lens voice
+                # where it would be with no model at all — the lookup's quote, if there is one.
+                text, lens_source = _lookup_lens(citations, card.get("question") or "")
+                if lens_source["kind"] == "silence":
+                    text = grounding.silence(model_wrote=True)
+                found = [text]
+                lens_source["dropped"] = dropped
             out["lens_opinion"] = " ".join(found)
-            out["lens_grounding"] = {"kind": "model", "kept": kept, "dropped": dropped}
+            out["lens_grounding"] = lens_source
             out["generated_by"] = label if attempt == 1 else f"{label} (retry {attempt})"
             return out
         except Exception as exc:  # noqa: BLE001 - a model failure must not break the card

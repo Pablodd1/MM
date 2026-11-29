@@ -405,6 +405,11 @@ function renderOpinion(body){
         bodyEl.append(el('p', 'note', 'Found by keyword match. This quote never mentions: '
           + gnd.missing.join(', ') + '. Check that it answers the question.'));
       }
+      if (gnd.kind === 'quote' && gnd.dropped){
+        bodyEl.append(el('p', 'note', 'The model\'s own lens line' + (gnd.dropped === 1 ? '' : 's')
+          + ' could not be found in the passages and ' + (gnd.dropped === 1 ? 'was' : 'were')
+          + ' not used. This quote is chosen by rule.'));
+      }
       bodyEl.append(heading('Do the voices agree?'), el('p', null, d.agreement || ''));
       bodyEl.append(heading('What would prove this wrong'), el('p', null, d.falsifier || ''));
       const cits = (d.citations || []).filter(c => safeUrl(c.url));

@@ -178,6 +178,42 @@ def test_a_lens_text_that_is_entirely_invented_becomes_silence(monkeypatch):
 
     assert out["lens_opinion"] == grounding.SILENCE_FOR_MODEL
     assert out["lens_grounding"]["kept"] == 0 and out["lens_grounding"]["dropped"] == 1
+    assert out["lens_grounding"]["kind"] == "silence"
+
+
+def test_a_model_that_invents_its_lens_line_cannot_make_it_worse_than_no_model(monkeypatch):
+    """With a model active the template is not used. Without a floor, a model that invented its
+    lens line would have replaced the verbatim quote with silence."""
+    import json
+
+    asked = dict(CARD, question="what is the cheat code for risk reward")
+    reply = json.dumps({"stance": "add", "analysis": "The odds are strong.",
+                        "lens_opinion": "He would back up the truck on this one.",
+                        "agreement": "They agree.", "falsifier": "A close below the stop."})
+    _stub_model(monkeypatch, reply)
+
+    out = opinion.opinion(asked, _citations(PASSAGES[0]), tenant=_Tenant())
+
+    assert out["lens_opinion"] in RISK_REWARD, "the lookup's quote is the floor"
+    assert out["lens_grounding"]["kind"] == "quote" and out["lens_grounding"]["dropped"] == 1
+    assert out["analysis"] == "The odds are strong.", "the model still wrote the other voices"
+    assert out["generated_by"] == "adapter mm"
+
+
+def test_an_adapter_trained_on_the_decision_schema_leaves_the_quote_in_place(monkeypatch):
+    """That schema has no lens line at all, so nothing is dropped and nothing is invented."""
+    import json
+
+    reply = json.dumps({"stance": "add", "reasoning": "The odds are strong.",
+                        "falsifier": "A close below the stop."})
+    _stub_model(monkeypatch, reply)
+
+    out = opinion.opinion(dict(CARD, question="what is the cheat code for risk reward"),
+                         _citations(PASSAGES[0]), tenant=_Tenant())
+
+    assert out["lens_opinion"] in RISK_REWARD
+    assert out["lens_grounding"]["kind"] == "quote" and out["lens_grounding"]["dropped"] == 0
+    assert out["analysis"] == "The odds are strong."
 
 
 class _Tenant:
