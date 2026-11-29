@@ -40,6 +40,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from . import context as context_mod
 from . import conversation as conversation_mod
 from . import opinion as opinion_mod
 from . import persona as persona_mod
@@ -506,6 +507,8 @@ def _build_response(request: AnalyzeRequest, request_id: str,
         )
 
     data = card.to_dict()
+    # Market context: the regime this setup sits in, fetched and labelled, never a signal input.
+    data["context"] = context_mod.market_context()
     if not hits:
         data["corpus_refusal"] = refusal_reason(tenant.id)
 

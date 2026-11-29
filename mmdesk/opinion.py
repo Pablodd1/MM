@@ -184,6 +184,7 @@ def context_for(card: dict, citations: list[dict] | None = None) -> dict:
         "risk": card.get("risk"),
         "disagreement": card.get("disagreement"),
         "falsifiers": card.get("falsifiers"),
+        "context": card.get("context"),
         "cited_passages": [
             {"video_id": c.get("video_id"), "stamp": c.get("stamp"), "text": c.get("text")}
             for c in (citations or [])[:4]

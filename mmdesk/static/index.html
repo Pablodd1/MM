@@ -322,6 +322,23 @@ function render(d){
   }
   if (g.missing && g.missing.length) out.append(el('div', 'warn', 'Incomplete data: ' + g.missing.join(', ')));
 
+  const ctx = d.context || {};
+  if (d.context){
+    out.append(heading('Market context (fetched, not a signal)'));
+    const box = el('div', 'ai');
+    const b = ctx.benchmark, v = ctx.volatility, c = ctx.curve;
+    if (b && b.available) box.append(el('p', null, 'Benchmark: SPY at ' + b.close + ', ' + b.position
+      + ' by ' + Math.abs(b.gap_pct) + '% (as of ' + b.as_of + ').'));
+    else if (b) box.append(el('p', 'note', 'Benchmark: unavailable (' + (b.reason || '') + ').'));
+    if (v && v.available) box.append(el('p', null, 'Volatility: VIX at ' + v.close + ' — ' + v.position
+      + ' (percentile ' + v.percentile_1y + ' of the past year).'));
+    else if (v) box.append(el('p', 'note', 'Volatility: unavailable (' + (v.reason || '') + ').'));
+    if (c && c.available) box.append(el('p', null, 'Yield curve: ten-year ' + c.ten_year_pct + '% vs three-month '
+      + c.three_month_pct + '% — ' + c.position + ' (slope ' + c.slope_pct + ').'));
+    else if (c) box.append(el('p', 'note', 'Yield curve: unavailable (' + (c.reason || '') + ').'));
+    box.append(el('p', 'note', ctx.note || ''));
+    out.append(box);
+  }
   const n = d.narrative || {};
   out.append(heading('Narrative'));
   const box = prose(n.generated_by);

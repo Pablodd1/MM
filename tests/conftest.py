@@ -51,6 +51,22 @@ def _isolated_state(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _stub_market_context(monkeypatch):
+    """No test may fetch live market context; the suite is offline."""
+    from mmdesk import context as context_mod
+
+    context_mod._reset_cache_for_tests()
+
+    def stub():
+        return {"available": False, "note": "stub: market context is stubbed in tests.",
+                "reason": "stub", "sources": []}
+
+    monkeypatch.setattr(context_mod, "market_context", stub)
+    yield
+    context_mod._reset_cache_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _clean_process_state():
     """Rate buckets, cached indexes and cached bars are process state; no test may inherit
     another's."""
