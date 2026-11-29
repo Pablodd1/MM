@@ -37,6 +37,10 @@ corpus that ships with the repo, so a fresh clone is green. `ruff check .` is cl
 1. **Ground.** Daily bars and fundamentals come from yfinance with a timestamp. The date of
    the bar whose close was used is recorded, so the journal can anchor on it later. Nothing is
    estimated from memory.
+   Alongside the numbers, every card carries **market context** — the benchmark against its
+   200-day average, the volatility gauge with its one-year percentile, and the yield-curve slope
+   with an inversion flag — fetched, dated and labelled as backdrop, never a signal input
+   (`mmdesk/context.py`; the source map behind it is `docs/PREDICTION-SOURCES.md`).
 2. **Score.** Either you supply two valuation lines (green = cheap, red = expensive) and the
    score interpolates between them — the mechanic the source material actually describes — or
    a documented technical proxy scores support, reward/risk, trend and earnings risk. The card

@@ -26,7 +26,16 @@ Support = 20-bar low × 0.995; target = 60-bar high or price + 2×ATR. These are
 `grounding.level_notes` on every card, but they are not chart structure — no volume shelf, no
 prior reaction point, no measured move. A real implementation needs P2 chart parsing.
 
-## 3. Intraday mode runs on daily bars
+## 3. Market context runs on delayed daily closes
+
+The market-context block (benchmark trend, VIX percentile, yield-curve slope) is built from the
+same delayed daily closes as everything else: the VIX figure is the last *close*, not live; the
+one-year percentile is over 260 closes; the curve uses Yahoo's ×10 proxies for the ten-year and
+the thirteen-week bill until the official Treasury curve replaces them (`docs/PREDICTION-SOURCES.md`
+§2.2). Context is labelled as backdrop and feeds no rule, so its delay cannot change a verdict —
+but a reader comparing it to a live screen will see yesterday's regime.
+
+## 3a. Intraday mode runs on daily bars
 
 `intraday_supported()` returns False and the card appends a falsifier, but the mode still runs,
 which could mislead. It should refuse outright until a real-time feed exists.

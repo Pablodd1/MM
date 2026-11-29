@@ -57,6 +57,7 @@ the tests on every push.
 | Rubric score (1–10) + fundamental bands, one rounding rule everywhere | `mmdesk/rubric.py`, tested; the score cannot be 0 (0 means "not scored") |
 | Position sizing in `Decimal`, fee/open-risk aware, zero-share case | `mmdesk/rules.size_position`, combinatorial tests in `tests/test_sizing_review.py` |
 | Standard lens (trend, momentum, vol, range position) | `mmdesk/standard.py` |
+| Market context on every card: benchmark trend, VIX with a one-year percentile, yield-curve slope | `mmdesk/context.py`, one fetch per process per day, per-item honest absence, never a signal input (`docs/PREDICTION-SOURCES.md` maps the research it came from) |
 | Two-lens reconciliation with explicit disagreement, all twelve lens/standard pairings | `mmdesk/decision.reconcile`, surfaced in every card and covered by tests (a bullish lens next to a "mixed" standard read used to fall through to "both lenses are negative") |
 | Per-tenant BM25 retrieval, vocabulary gate, adaptive citation floor | `mmdesk/retrieval_shim.py`, verified with a 1-passage tenant and an absent-topic refusal |
 | Verbatim quote with timestamp, contiguous-span guarantee | `/api/lens`, `mmdesk/persona.best_span` |
