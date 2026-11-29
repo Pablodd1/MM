@@ -50,23 +50,42 @@ _FIGURE = re.compile(
     r"|\b" + _A_SHARE,
     re.IGNORECASE)
 
-_SUBJECT = re.compile(r"\b(?:i|i've|i am|i was|i had|i'm|my|me)\b", re.IGNORECASE)
+_SUBJECT = re.compile(r"\b(?:i|i've|i am|i was|i had|i'm|i will|i shall|i'd|my|me)\b", re.IGNORECASE)
 
 # A first-person act on a particular holding. Present-tense habits ("I sell half when it doubles",
 # "I never risk more than a percent") are the method and are deliberately absent from this list.
 _ACT = re.compile(
-    r"\b(?:i|i've|i am|i was|i had|i'm)"
-    r"(?:\s+(?:still|just|already|now|currently|also))?\s+"
-    r"(?:own(?:ed)?|holds?|held|bought|sold|trimmed|added|loaded|shorted|covered|averaged|scaled|"
-    r"made|lost|risked|paid|spent|banked|cleared|pocketed|took|got|put|backed|jumped|grabbed|went|"
-    r"wanted|picked|ended|started|in|out|long|short|up|down)\b",
+    r"\b(?:i|i've|i am|i was|i had|i'm|i will|i shall|i'd|i'm\s+going\s+to)"
+    r"(?:\s+(?:still|just|already|now|currently|also|be))?\s+"
+    r"(?:own(?:ed|ing)?|holds?|held|bought|selling|sold|sell(?:ing)?|trimmed|added|loading|shorted|"
+    r"covered|averaged|scaled|made|lost|risked|paid|spent|banked|cleared|pocketed|took|got|put|"
+    r"getting|backed|jumped|grabbed|went|wanted|picked|ended|started|in|out|long|short|up|down)\b",
     re.IGNORECASE)
 
 # A holding itself, named. "I have a lot of shares" needs no verb from the list above. "average"
-# is his cost basis ("my average on that"), never a moving average.
+# is his cost basis ("my average on that"), never a moving average. A private company he owns is
+# a holding no matter how large the words around it are.
 _HOLDING = re.compile(
     r"\b(?:shares?|holdings?|positions?|(?<!moving )(?<!day )(?<!days )average|avg|cost\s+basis|"
-    r"basis|entry|fill|fills|block\s+trade)\b", re.IGNORECASE)
+    r"basis|entry|fill|fills|block\s+trade|private\s+(?:shares?|investments?|compan(?:y|ies)|stakes?|"
+    r"business(?:es)?))\b", re.IGNORECASE)
+
+# A disposal of a named, particular holding needs no figure at all: "I will be selling those
+# shares", "getting out of that private investment", "selling out of my private shares". The
+# subject is optional — "it would be selling out of…" is still his book — but two things must
+# hold: the holding is particular (my/that/those, never the generic "the"), and the sale is not
+# partial. "Sell half when my position doubles" is the method in its most quotable form, so
+# "half", "some" and friends immediately after the verb exempt the sentence.
+_SPECIFIC_DISPOSAL = re.compile(
+    r"\b(?:i|i'll|i will|i shall|i'm|i am|i've|i intend to|i plan to|i want to|it|that)?"
+    r"(?:\s+\w+){0,3}?\s+"
+    r"(?:selling|sell|sold|exiting|exit|getting\s+out\s+of|get(?:ting)?\s+rid\s+of|trimming|"
+    r"closing)"
+    r"(?!\s+(?:half|some|all|part|portions?|most|a\s+few))"
+    r"(?:\s+\w+){0,3}?\s+"
+    r"(?:that|those|this|my|our)\s+(?:\w+\s+){0,2}?"
+    r"(?:shares?|holdings?|positions?|investments?|stakes?|private\w*|compan(?:y|ies)|business\w*)\b",
+    re.IGNORECASE)
 
 # "my account", allowing a word or two between: "my whole account", "my average on that". These
 # are the method's nouns as often as the man's, so they count only with a marker of a specific
@@ -81,9 +100,10 @@ _OCCASION = re.compile(
     re.IGNORECASE)
 
 # A result or a ranking stated without any figure is still his money: "I lost money on it",
-# "my biggest position during the decline".
+# "I made so much money", "my biggest position during the decline".
 _RESULT = re.compile(
-    r"\b(?:i|i've)\s+(?:made|lost)\s+(?:money|a\s+lot|a\s+fortune|plenty|big)\b"
+    r"\b(?:i|i've)\s+(?:made|lost)\s+(?:(?:so\s+much|a\s+lot\s+of|so\s+many)\s+)?"
+    r"(?:money|a\s+lot|a\s+fortune|plenty|big)\b"
     r"|\bmy\s+(?:biggest|largest|best|worst|favorite|favourite|most\s+\w+|least\s+\w+)\s+"
     r"(?:position|trade|winner|loser|one|holding|call)\b",
     re.IGNORECASE)
@@ -97,11 +117,25 @@ _RANKING = re.compile(
     r"(?:number\s+(?:one|two|three)|the\s+(?:biggest|largest|favorite|favourite))\b",
     re.IGNORECASE)
 
+# His private-company stake. In this material "the private shares" are always his — nobody
+# else's private stake appears — so any mention of them is his money, whatever the voice.
+_PRIVATE_STAKE = re.compile(
+    r"\bprivate\s+(?:shares?|investments?|stakes?|compan(?:y|ies)|business(?:es)?|equity|money)\b",
+    re.IGNORECASE)
+
 # "Let's say I put half a mil in this stock and it doubles" is the rule taught by example. The
 # figure is the only thing it has in common with a disclosure.
 _HYPOTHETICAL = re.compile(
     r"\b(?:let'?s\s+say|for\s+example|imagine|suppose|hypothetical(?:ly)?|say\s+i|"
     r"if\s+i\s+(?:had|bought|put))\b", re.IGNORECASE)
+
+# First-person ownership of a holding needs no figure: "I own shares of Anthropic. That's it."
+# Negated forms ("I don't own it through the stock market") are not ownership.
+_OWNERSHIP = re.compile(
+    r"\b(?:i|i've|i'm|i have|i had)(?!\s+(?:don't|do\s+not|never|not))\s+"
+    r"(?:own|owns|owned|hold|holds|held)\s+(?:\w+\s+){0,2}?"
+    r"(?:shares?|stocks?|positions?|holdings?|stakes?)\b",
+    re.IGNORECASE)
 
 # "$WATT" is how a ticker is written on Instagram; in speech it is a capitalised token a few words
 # after the verb. Case-sensitive on purpose: "buy the AI names" is a sector, "I" is a pronoun.
@@ -119,10 +153,13 @@ def categories(sentence: str) -> set[str]:
     found: set[str] = set()
     if not _HYPOTHETICAL.search(text):
         figure = bool(_FIGURE.search(text))
-        if (_RESULT.search(text) or _RANKING.search(text)) or (figure and (
-                _ACT.search(text)
-                or (_SUBJECT.search(text) and _HOLDING.search(text))
-                or (_MINE.search(text) and _OCCASION.search(text)))):
+        if ((_RESULT.search(text) or _RANKING.search(text)
+                or _SPECIFIC_DISPOSAL.search(text) or _PRIVATE_STAKE.search(text)
+                or _OWNERSHIP.search(text))
+                or (figure and (
+                    _ACT.search(text)
+                    or (_SUBJECT.search(text) and _HOLDING.search(text))
+                    or (_MINE.search(text) and _OCCASION.search(text))))):
             found.add("personal_position")
     if _PICK.search(text):
         found.add("pick")

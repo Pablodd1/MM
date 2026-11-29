@@ -48,6 +48,14 @@ def test_the_method_stated_in_the_first_person_is_not_held(sentence):
     "You should not be surprised that I bought another two hundred thousand dollars of the stock.",
     "You all knew it was a top three holding of mine.",
     "It is my number two position now.",
+    # Found by asking the finished lens about private shares: three shapes the screen missed one
+    # at a time, each caught only after the question surfaced it.
+    "I will be selling those shares, though.",
+    "I will be getting out of that private investment in the not-too-distant future.",
+    "It would be effectively selling out of my private shares by shorting the public shares.",
+    "I made so much money and I want to take profits.",
+    "I own shares of Anthropic from when it was a private company, not as a public company.",
+    "I own shares of Anthropic. That's it.",
 ])
 def test_his_own_money_is_held(sentence):
     assert "personal_position" in consent.categories(sentence)
