@@ -176,14 +176,37 @@ def _template(card: dict, reason: str, citations: list[dict] | None = None) -> d
     }
 
 
-def context_for(card: dict, citations: list[dict] | None = None) -> dict:
-    """Exactly what a model is shown: the computed card and the passages the page cites.
+def compress_context(context: dict) -> dict:
+    """The training shape of an adapter's input: the decision fields and the quoted passage.
+
+    Trained on the full card, a small model imitates its numbers — the measured runtime digit
+    failures. Adapters are therefore served the same compressed shape `build_opinion_cases.py`
+    trains on: the quoted passage whole, the others cut to a look, the context block gone, and
+    the rule citations and exits (which the prose never references) with them.
+    """
+    compressed = {k: v for k, v in context.items() if k != "context"}
+    lens = compressed.get("lens") or {}
+    for heavy in ("exits", "cited_rules"):
+        lens.pop(heavy, None)
+    compressed["lens"] = {k: v for k, v in lens.items()
+                          if k in ("score_10", "action", "position_pct", "shares", "alert",
+                                   "capped_by")}
+    std = compressed.get("standard_lens") or {}
+    compressed["standard_lens"] = {k: std.get(k) for k in
+                                   ("action", "trend", "charts_supported", "charts_against",
+                                    "measures_evaluated") if k in std}
+    return compressed
+
+
+def context_for(card: dict, citations: list[dict] | None = None, compress: bool = False) -> dict:
+    """What a model is shown: the computed card and the passages the page cites.
 
     The question is the caller's text and the passages are the tenant's material; both go out as
-    data inside one document and the system prompt fixes the output keys. The training-set builder
-    renders through the same function, so an adapter is trained in the shape it is asked.
+    data inside one document and the system prompt fixes the output keys. Hosted models get the
+    full card; a tenant's own adapter gets `compress=True` — the shape it was trained on. The
+    training-set builder renders through the same function, so adapter and training stay in step.
     """
-    return {
+    context = {
         "instrument": card.get("instrument"),
         "mode": card.get("mode"),
         "computed_verdict": card.get("verdict"),
@@ -198,6 +221,7 @@ def context_for(card: dict, citations: list[dict] | None = None) -> dict:
             for c in (citations or [])[:4]
         ],
     }
+    return compress_context(context) if compress else context
 
 
 def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45.0,
@@ -219,7 +243,7 @@ def opinion(card: dict, citations: list[dict] | None = None, timeout: float = 45
         # RTX 3050 a full opinion took 35 to 60 seconds, and every call timed out.
         timeout = max(timeout, ADAPTER_TIMEOUT)
 
-    context = context_for(card, citations)
+    context = context_for(card, citations, compress=prov["kind"] == "adapter")
 
     payload = {
         "model": prov["model"],

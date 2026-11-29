@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -185,8 +184,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send(503, {"error": {"message": "generation failed", "type": type(exc).__name__}})
             return
         text = tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
-        match = re.search(r"\{.*\}", text, re.S)
-        content = match.group(0) if match else text.strip()
+        # The first balanced JSON object, not a greedy brace-match: a small model routinely
+        # appends commentary or a second object after the answer, and "{...}, {...}" is not
+        # valid JSON however well the braces balance.
+        content = text.strip()
+        start = content.find("{")
+        if start >= 0:
+            try:
+                content, _ = json.JSONDecoder().raw_decode(content[start:])
+                content = json.dumps(content)
+            except ValueError:
+                content = text.strip()
         prompt_tokens = int(inputs["input_ids"].shape[1])
         completion_tokens = int(out.shape[1]) - prompt_tokens
         log.info("tenant=%s model=%s prompt_tokens=%d completion_tokens=%d",
