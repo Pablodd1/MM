@@ -20,6 +20,11 @@ MARKER = "_MMDESK_CUDA_DLLS"
 def cuda_bin_dirs() -> list[Path]:
     dirs: list[Path] = []
     roots: list[str] = []
+    # A folder named by the operator. A torch install keeps the CUDA libraries under torch/lib,
+    # which is neither under site-packages/nvidia nor necessarily in this environment at all.
+    named = os.environ.get("MMDESK_CUDA_LIB", "")
+    if named and Path(named).is_dir():
+        dirs.append(Path(named))
     # Some embedded interpreters have no site.py.
     with contextlib.suppress(Exception):
         roots += site.getsitepackages()

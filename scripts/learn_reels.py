@@ -40,7 +40,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import wave
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,11 +50,11 @@ sys.path.insert(0, str(ROOT))
 from mmdesk import consent  # noqa: E402
 from mmdesk import corpus as corpus_mod  # noqa: E402
 from mmdesk import tenants as tenant_mod  # noqa: E402
+from mmdesk.media import find_media, make_model, transcribe, ytdlp_command  # noqa: E402
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 REEL_URL = re.compile(r"instagram\.com/(?:reel|p|tv)/([A-Za-z0-9_-]+)", re.IGNORECASE)
 MAX_CHARS = 900
-INITIAL_PROMPT = "Stock Talk Live, tickers, risk reward, position sizing, NYSE, NASDAQ."
 
 
 @dataclass
@@ -179,38 +178,49 @@ def collect_folder(src: Path, workdir: Path) -> list[Item]:
     return items
 
 
-def _ytdlp(tool: str) -> list[str]:
-    """How to reach yt-dlp: the one on the PATH, else the one installed beside this interpreter."""
-    if shutil.which(tool):
-        return [tool]
-    try:
-        import yt_dlp  # noqa: F401
-    except ImportError as exc:
-        raise RuntimeError(
-            "yt-dlp is not installed: pip install -r requirements-reels.txt") from exc
-    return [sys.executable, "-m", "yt_dlp"]
-
-
 def fetch(item: Item, raw_dir: Path, tool: str = "yt-dlp", sleep: float = 2.0) -> Item:
     """Download one public reel through Instagram's public embed. No login, no cookies.
 
     ``platform=web`` restricts yt-dlp to the embed page. Its other clients present themselves as
     Instagram's own mobile apps, which is not something this project does.
+
+    A code served at one path can 404 as "no video" at the other: a walk of the profile collects
+    both reel and post codes, and the kind of media is only known for certain by asking. So an
+    embed that answers "no video" is retried once at the sibling path before it is recorded as a
+    failure — which for a genuinely image-only post is the truth, not an error.
     """
     raw_dir.mkdir(parents=True, exist_ok=True)
     template = str(raw_dir / "%(id)s.%(ext)s")
-    result = subprocess.run(
-        [*_ytdlp(tool), "--no-playlist", "--write-info-json", "--no-simulate", "-f", "b/bv*+ba",
-         "--merge-output-format", "mp4", "--extractor-args", "instagram:platform=web",
-         "--sleep-requests", str(sleep), "--retries", "1", "--socket-timeout", "20",
-         "--no-progress", "-o", template, item.url],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
-    )
-    if result.returncode != 0:
-        tail = " ".join((result.stderr or "").split()[-12:])
-        raise RuntimeError(tail or f"{tool} exited {result.returncode}")
-    media = next((p for p in sorted(raw_dir.glob(f"{item.code}.*"))
-                  if p.suffix.lower() in VIDEO_EXT), None)
+    # A file already fetched by an earlier run is kept: an interrupted batch of a hundred and
+    # ninety reels must not start over.
+    if find_media(raw_dir, item.code) is not None and (raw_dir / f"{item.code}.info.json").exists():
+        pass
+    else:
+        candidates = [item.url]
+        if "/reel/" in item.url:
+            candidates.append(item.url.replace("/reel/", "/p/"))
+        elif "/p/" in item.url:
+            candidates.append(item.url.replace("/p/", "/reel/"))
+        last_error = ""
+        for candidate in candidates:
+            result = subprocess.run(
+                [*ytdlp_command(tool), "--no-playlist", "--write-info-json", "--no-simulate",
+                 "-f", "b/bv*+ba", "--merge-output-format", "mp4",
+                 "--extractor-args", "instagram:platform=web",
+                 "--sleep-requests", str(sleep), "--retries", "1", "--socket-timeout", "20",
+                 "--no-progress", "-o", template, candidate],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+            )
+            if result.returncode == 0:
+                item = Item(code=item.code, path=item.path, url=candidate,
+                            caption=item.caption, posted=item.posted, origin=item.origin)
+                break
+            last_error = " ".join((result.stderr or "").split()[-12:])
+            if "login" in last_error.lower():
+                raise RuntimeError(last_error or f"{tool} exited {result.returncode}")
+        else:
+            raise RuntimeError(last_error or f"{tool} exited {result.returncode}")
+    media = find_media(raw_dir, item.code)
     info_path = raw_dir / f"{item.code}.info.json"
     if media is None or not info_path.exists():
         raise RuntimeError("the embed returned no media")
@@ -221,56 +231,6 @@ def fetch(item: Item, raw_dir: Path, tool: str = "yt-dlp", sleep: float = 2.0) -
     return Item(code=item.code, path=media, url=item.url,
                 caption=str(info.get("description") or "").strip(), posted=posted,
                 origin="instagram embed")
-
-
-# ------------------------------------------------------------------ hearing it
-
-def make_model(name: str, device: str = "auto"):
-    """A faster-whisper model, on the GPU when that works and on the CPU when it does not."""
-    from faster_whisper import WhisperModel
-
-    if device in ("auto", "cuda"):
-        try:
-            from mmdesk import gpu
-
-            gpu.enable_cuda_dlls()
-            if gpu.cuda_available():
-                model = WhisperModel(name, device="cuda", compute_type="int8_float16")
-                return model, f"{name}/cuda"
-        except Exception as exc:  # noqa: BLE001 - the CPU path is always available
-            print(f"gpu unavailable ({type(exc).__name__}); using the cpu", file=sys.stderr)
-    return WhisperModel(name, device="cpu", compute_type="int8"), f"{name}/cpu"
-
-
-def _load_wav(path: Path):
-    import numpy as np
-
-    with wave.open(str(path), "rb") as fh:
-        raw = fh.readframes(fh.getnframes())
-    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-
-
-def transcribe(path: Path, model, workdir: Path, language: str = "en") -> dict:
-    """Timestamped segments for one video, or a clear error. Never a guess at what was said."""
-    workdir.mkdir(parents=True, exist_ok=True)
-    wav = workdir / (path.stem + ".wav")
-    subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(path),
-         "-vn", "-ar", "16000", "-ac", "1", "-sample_fmt", "s16", str(wav)],
-        check=True, capture_output=True, timeout=600,
-    )
-    try:
-        segments, info = model.transcribe(
-            _load_wav(wav), language=language, vad_filter=True, beam_size=5,
-            initial_prompt=INITIAL_PROMPT)
-        rows = [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()}
-                for s in segments if s.text.strip()]
-    finally:
-        # The decoded audio is a by-product; the video it came from is the record.
-        wav.unlink(missing_ok=True)
-    return {"segments": rows, "duration": round(float(info.duration or 0), 1),
-            "language": info.language,
-            "language_probability": round(float(info.language_probability or 0), 2)}
 
 
 def windows(segments: list[dict], max_chars: int = MAX_CHARS) -> list[dict]:
@@ -360,7 +320,7 @@ def learn(tenant_id: str, items: list[Item], source: str, transcribe_fn=transcri
                 continue
             rows.append({"video_id": item.code, "video_title": _title(item, item.caption),
                          "start_s": window["start_s"], "stamp": corpus_mod.stamp(window["start_s"]),
-                         "text": text, "url": item.url, "source": "instagram"})
+                         "text": text, "url": item.url})
             entry["passages"] += 1
         manifest.append(entry)
         print(f"[{i}/{len(items)}] {item.code} {result['duration']:.0f}s -> "
