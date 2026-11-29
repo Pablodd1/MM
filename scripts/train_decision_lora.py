@@ -256,7 +256,8 @@ def train(args: argparse.Namespace) -> int:
                                          add_generation_prompt=True)
         inputs = tok(prompt, return_tensors="pt", truncation=True, max_length=args.max_len).to("cuda")
         with __import__("torch").no_grad():
-            out = model.generate(**inputs, max_new_tokens=220, do_sample=False,
+            # The second opinion is five voices in one object; 220 tokens cut its end off.
+            out = model.generate(**inputs, max_new_tokens=400, do_sample=False,
                                  pad_token_id=tok.pad_token_id)
         text = tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
         expected_labels.append(json.loads(row["messages"][-1]["content"])["stance"])
