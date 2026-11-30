@@ -185,6 +185,27 @@ class Tenant:
         return self.corpus_path / "passages.jsonl"
 
     @property
+    def example_questions(self) -> list[str]:
+        """Starting questions kept beside the tenant's own material.
+
+        The shipped page offers generic questions, and for a tenant with a corpus some of them lead
+        nowhere: the material may simply never address one, and the first thing a visitor clicks
+        should not be the question that gets a refusal. A ``questions.txt`` beside the passages
+        lists the questions this material does answer — each one verified by the preflight, not
+        guessed. It is tenant material like the passages, and is never committed.
+        """
+        try:
+            lines = (self.corpus_path / "questions.txt").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        out: list[str] = []
+        for line in lines:
+            line = line.strip()
+            if line and not line.startswith("#") and line not in out:
+                out.append(line[:200])
+        return out[:12]
+
+    @property
     def has_corpus(self) -> bool:
         return self.passages_file.is_file()
 
@@ -223,6 +244,7 @@ class Tenant:
             "adapter": ({"status": "active", "base": a.get("base"),
                          "trained_at": a.get("trained_at")} if a else None),
             "candidate": self.candidate is not None,
+            "example_questions": self.example_questions,
         }
 
 

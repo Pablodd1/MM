@@ -20,7 +20,9 @@ import threading
 from pathlib import Path
 
 import pytest
+from conftest import write_index
 from fastapi.testclient import TestClient
+from sample_corpus import PASSAGES
 
 from mmdesk import opinion, retrieval_shim, service, tenants
 from retrieval import tokens
@@ -407,3 +409,25 @@ def test_product_surface_does_not_name_one_investor():
             assert not re.search(r"\b(he|his|him)\b", low), f"{name}:{lineno} attributes to 'he'"
             for banned in ("mark gomes", "money mark", "mm desk", "authoret"):
                 assert banned not in low, f"{name}:{lineno} names {banned}"
+
+
+def test_a_tenant_can_carry_its_own_verified_questions(tmp_path):
+    """The shipped chips are generic, and for a tenant with material some of them lead nowhere:
+    the first thing a visitor clicks should not be the question that gets a refusal."""
+    tenants.create("asker", "Asker lens")
+    assert tenants.get("asker").example_questions == [], "nothing beside the material yet"
+
+    out_dir = tmp_path / "corpus" / "asker"
+    write_index(out_dir, PASSAGES)
+    (out_dir / "questions.txt").write_text(
+        "# a comment\n\n  where do I put my stop loss  \nwhere do I put my stop loss\n",
+        encoding="utf-8")
+    conn = tenants._connect()
+    try:
+        conn.execute("UPDATE tenants SET corpus_dir = ? WHERE id = ?", (str(out_dir), "asker"))
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert tenants.get("asker").example_questions == ["where do I put my stop loss"]
+    assert tenants.get("asker").public()["example_questions"] == ["where do I put my stop loss"]

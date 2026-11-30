@@ -579,15 +579,19 @@ const EXAMPLE_QUESTIONS = [
   'Am I too late to buy after this run-up?',
 ];
 
-(function renderExamples(){
+// A tenant can carry its own verified questions (`questions.txt` beside its material); the
+// generic list is what a tenant without one gets.
+function renderExamples(questions){
   const box = $('#chips');
-  EXAMPLE_QUESTIONS.forEach(q => {
+  box.innerHTML = '';
+  (questions && questions.length ? questions : EXAMPLE_QUESTIONS).forEach(q => {
     const chip = el('button', 'chip', q);
     chip.type = 'button';
     chip.addEventListener('click', () => { $('#q').value = q; $('#q').focus(); });
     box.append(chip);
   });
-})();
+}
+renderExamples();
 
 function number(id){ const v = $(id).value.trim(); return v === '' ? null : Number(v); }
 
@@ -636,6 +640,8 @@ $('#form').addEventListener('submit', async e => {
       const t = await api('/api/tenants/' + (TENANT || 'default'));
       LENS_LABEL = t.lens_label || '';
       $('#tag').textContent = LENS_LABEL ? 'risk/reward decision support · ' + LENS_LABEL : 'risk/reward decision support';
+      // Only questions the server vouches for as text; each becomes a text node.
+      if (Array.isArray(t.example_questions) && t.example_questions.length) renderExamples(t.example_questions.filter(q => typeof q === 'string'));
       if(t.attribution){
         $('#notice').append(' ' + t.attribution);
         $('#foot').append(' ' + t.attribution);
