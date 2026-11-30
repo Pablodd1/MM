@@ -68,9 +68,12 @@ def fetch_audio(video_id: str, audio_dir: Path, tool: str = "yt-dlp") -> tuple[P
     info_path = audio_dir / f"{video_id}.info.json"
     if media is None:
         subprocess.run(
-            [*ytdlp_command(tool), "-f", "bestaudio/best", "--no-playlist", "--write-info-json",
-             "--no-simulate", "--socket-timeout", "30", "--retries", "5", "--no-progress",
-             "-o", str(audio_dir / "%(id)s.%(ext)s"), url],
+            # The smallest audio stream, in small ranged chunks. Speech is resampled to 16 kHz
+            # before transcription, so a high-bitrate stream buys nothing but a download YouTube
+            # throttles: the heavy stream stalled for a day on three files, this one fetches.
+            [*ytdlp_command(tool), "-f", "worstaudio/bestaudio", "--http-chunk-size", "1M",
+             "--no-playlist", "--write-info-json", "--no-simulate", "--socket-timeout", "30",
+             "--retries", "5", "--no-progress", "-o", str(audio_dir / "%(id)s.%(ext)s"), url],
             check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=3600,
         )
