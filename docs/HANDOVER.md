@@ -45,7 +45,7 @@ offers a second opinion on demand — from a hosted model or from a tenant's own
 - Live demo: `https://mmark-sepia.vercel.app/` — Vercel builds from the public repo.
 
 **Size**: ~7,600 lines of application and tooling code, ~4,900 lines of tests,
-**373 tests passing, 4 skipped** on a bare clone; 377 with the private index and the optional models
+**404 tests passing, 4 skipped** on a bare clone; 408 with the private index and the optional models
 present (each skip says what it needs). `ruff check .` is clean; CI runs lint, a compile pass and
 the tests on every push.
 
@@ -64,6 +64,7 @@ the tests on every push.
 | On-demand second opinion, two voices, digit ban + retry + labelled template | `/api/opinion`; live shows `deterministic template (cloud egress disabled …)`. The lens voice is a verbatim sentence from the cited passages or a plain silence, enforced for models too (`mmdesk/grounding.py`); measured on the real corpus over 14 questions: 11 quoted, 5 squarely on point, 3 silences |
 | Consent screen: the method against the author's own money | `mmdesk/consent.py`; holds 763 of the 10,810 real passages and leaves 28 with nothing quotable. Two phrasings it missed were found on the first real reel and are under test |
 | Reels: links or the owner's export → local transcription → screen → saved source → rebuilt index | `scripts/learn_reels.py`; one real public reel fetched through the public embed, transcribed on this machine and screened end to end |
+| Demo preflight and launcher: tenant, material, consent screen, every starting question, provider | `scripts/preflight.py`, `demo.cmd`; both launcher paths run to `READY` against the real tenant, 2026-11-30 |
 | A tenant with several sources keeps all of them | `mmdesk/corpus.py`; adding a batch adopts an index written the old way instead of replacing it. Rebuilding the Money Mark index with it is byte-identical |
 | Provider routing: tenant adapter → hosted model → template | `mmdesk/opinion.provider` |
 | Tenancy: registry, 404 on unknown, per-tenant journals, audit rows | `mmdesk/tenants.py`, `tests/test_tenants.py` |
@@ -93,7 +94,11 @@ the tests on every push.
 - No backtester; no closed journal horizons, therefore **no performance claim anywhere**.
 - No VLM screenshot parsing (deliberate).
 - No type-check gate.
-- The Instagram reels are not learned yet: the profile cannot be listed without a login, so the links or the owner's export have to arrive first (`docs/CONSENT.md`, 2026-11-28).
+- Of 191 Instagram posts, 84 held video and are learned; the rest are images, carousels and the
+  author's pre-stock personal posts, recorded as having nothing to transcribe. New posts need the
+  same walk: a logged-in session paging the profile's reel chain (`docs/CONSENT.md`, 2026-11-30).
+- 38 of the channel's 83 YouTube videos were never transcribed; the audio is being fetched and the
+  transcription has not run.
 - No schema migrations; SQLite is created on first use.
 - No structured logging or metrics beyond `request_id` in the payload.
 - No i18n (English only), no accessibility audit.

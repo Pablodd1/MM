@@ -93,5 +93,12 @@ in, borrow a session, or present itself as one of Instagram's apps. Reels arrive
 owner's own data export, or as links supplied by someone who is logged in; each link is then
 read through Instagram's public embed, the page any website is allowed to show.
 
+**Record, 2026-11-29.** The project owner signed in to their own Instagram account in their own
+browser and asked for the profile to be read. The walk was read-only: it paged the profile's reel
+chain and wrote down each post's address — no liking, following, messaging, or change of any kind
+to the account. Of 191 posts, 84 held video and were transcribed; the others are images,
+carousels and the author's earlier personal posts. Eleven passages were withheld by the screen
+above and sit in the review file.
+
 Nothing here widens what the entries above already exclude: no written release, no voice cloning,
 and no claim that he endorses the output.

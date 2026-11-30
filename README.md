@@ -22,13 +22,13 @@ second opinion are deterministic templates that say no model wrote them.
 ## Tests
 
 ```bash
-.venv/Scripts/python.exe -m pytest -q        # 373 passed, 4 skipped on a bare clone
+.venv/Scripts/python.exe -m pytest -q        # 404 passed, 4 skipped on a bare clone
 ```
 
 Four tests skip on a machine that lacks what they need, and each says what: two calibration tests
 want the private index (`corpus/passages.jsonl` — tenant material, deliberately not committed), one
 wants the reranker's model and one wants faster-whisper, a system voice and ffmpeg. With the index
-restored, 375 pass; with everything present, 377. Everything else runs against a small synthetic
+restored, 406 pass; with everything present, 408. Everything else runs against a small synthetic
 corpus that ships with the repo, so a fresh clone is green. `ruff check .` is clean and runs in CI
 (`.github/workflows/ci.yml`).
 
@@ -194,6 +194,21 @@ counted but kept, unless the owner says otherwise.
 tenant registry does not persist — so the branded experience works on a machine that holds the
 material, while the public deployment stays generic. A hosted branded demo needs either the
 owner's decision to ship the corpus (public) or a host with persistent storage.
+
+### Running the demo
+
+```bash
+demo.cmd                                           # Windows: double-click it
+python scripts/preflight.py --tenant mm            # anywhere: is the demo ready?
+python scripts/preflight.py --tenant mm --url http://127.0.0.1:8791   # against a running app
+```
+
+The preflight is the demo's gate: it checks the tenant, the material, the consent screen, every
+starting question (a quote, and one that covers the question) and the market-data provider, and
+prints `READY` or names exactly what a visitor would notice. `demo.cmd` runs it, starts the app
+if it is not running, and opens the browser once the app answers. The starting questions live in
+`corpus/mm/questions.txt` beside the material — a tenant's own list replaces the page's generic
+chips, which include questions this material does not answer. `docs/DEMO.md` is the run sheet.
 
 ### Adding the Instagram reels
 
