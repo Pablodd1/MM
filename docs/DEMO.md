@@ -58,6 +58,20 @@ the quoted sentence is instant and exact.
   That is keyword retrieval being honest about its limit; take the next verified chip.
 - **The page will not react** — the app window was closed. Run `demo.cmd` again.
 
+## If the laptop reboots or the app dies mid-demo
+
+1. Breathe: nothing is lost. The material, the journal and every recorded call live on this
+   machine's disk, not in the app window.
+2. Run `demo.cmd` again. It re-checks everything and reopens the browser by itself.
+3. If Wi-Fi has not reconnected yet, the market-data check fails. Either wait a moment and
+   re-run, or choose **Start anyway**: the page will open, and any card that needs market data
+   will say plainly that the provider is unreachable rather than guessing. Do not present that
+   state as the product - say "it refuses to estimate without data", which is the point.
+4. The public site (mmark-sepia.vercel.app) is a different thing: the generic engine without
+   Mark's material. It can demonstrate the maths in a pinch; it is not the branded demo.
+5. If the window closed the moment it opened: something else is occupying port 8791 or the
+   app failed to start - the window now stays open and shows why. Read the last lines.
+
 ## After the demo
 
 The calls made during the demo sit in the journal under the browser's own scope. The preflight's

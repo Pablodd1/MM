@@ -31,7 +31,7 @@ instruction, not a legal instrument.
 | "unofficial prototype built from public content" | "built with Mark Gomes's permission" |
 | "He does not endorse this app" | "Built with his permission; he is not responsible for its output" |
 | "not affiliated with Mark Gomes" (README) | "built with Mark Gomes's permission" |
-| No avatar, no voice, by policy | Permitted; still **not implemented** (see `docs/ROADMAP.md` P3/P4) |
+| No avatar, no voice, by policy | Permitted; still **not implemented** (see `docs/archive/ROADMAP.md` P3/P4) |
 
 ## Still true regardless of consent
 

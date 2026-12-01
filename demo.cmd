@@ -21,9 +21,16 @@ echo [1/2] Checking the material is ready...
 ".venv\Scripts\python.exe" scripts\preflight.py --tenant %TENANT%
 if errorlevel 1 goto notready
 echo.
+goto startserver
+
+:startserver
 echo [2/2] Starting the app. Leave this window open; closing it stops the demo.
 if not defined DEMO_NO_OPEN start "Decision Desk browser" /min ".venv\Scripts\python.exe" scripts\open_when_ready.py "http://127.0.0.1:8791/?tenant=%TENANT%"
 ".venv\Scripts\python.exe" -m uvicorn mmdesk.service:app --host 127.0.0.1 --port 8791 --log-level warning
+if errorlevel 1 echo The app stopped with an error - read the lines above.
+echo.
+echo The demo app has stopped. This window can now be closed.
+pause
 goto :eof
 
 :running
@@ -36,5 +43,7 @@ goto :eof
 :notready
 echo.
 echo Fix what is marked FAIL above, then run this again.
-pause
-exit /b 1
+choice /C YN /M "Start anyway, ignoring the failed checks (last resort: no internet for the market-data check)"
+if errorlevel 2 exit /b 1
+echo Starting without the failed checks. Anything that needs missing data will say so honestly on the card.
+goto startserver

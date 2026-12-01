@@ -90,3 +90,23 @@ def test_an_unknown_tenant_is_not_ready(tmp_path):
          "--skip-market-data"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert result.returncode == 1 and "is not registered" in result.stdout
+
+
+def test_an_empty_index_file_is_not_ready(tmp_path):
+    """A power loss can leave a zero-byte passages.jsonl; that used to pass as READY because
+    reading it raises nothing and an empty rows list skipped the material check."""
+    out_dir = tmp_path / "corpus" / "preflight"
+    out_dir.mkdir(parents=True)
+    (out_dir / "passages.jsonl").write_text("", encoding="utf-8")
+    if tenants.get("preflight") is None:
+        tenants.create("preflight", "Preflight")
+    conn = tenants._connect()
+    try:
+        conn.execute("UPDATE tenants SET corpus_dir = ? WHERE id = ?", (str(out_dir), "preflight"))
+        conn.commit()
+    finally:
+        conn.close()
+    result = _run()
+    assert result.returncode == 1
+    assert "exists but is empty" in result.stdout
+

@@ -63,6 +63,10 @@ def check_in_process(tenant_id: str, report: Report, skip_provider: bool) -> Non
             rows = [json.loads(line) for line in fh if line.strip()]
     except OSError:
         report.fail("material", f"no index at {tenant.passages_file}")
+    if tenant.has_corpus and not rows:
+        # An interrupted rebuild or a power loss can leave a zero-byte index; that is a broken
+        # demo with an honest face, and it used to pass as READY.
+        report.fail("material", "the index file exists but is empty - rebuild it or restore the backup")
     if rows:
         videos = {r["video_id"] for r in rows}
         report.ok("material", f"{len(rows):,} passages from {len(videos)} videos")
