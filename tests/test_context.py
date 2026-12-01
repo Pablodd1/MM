@@ -38,8 +38,8 @@ def test_three_facts_with_sources_and_dates():
     fetch = _StubFetch({
         "SPY": _spy(),                          # steady rise: above its 200-day average
         "^VIX": [20.0] * 250 + [12.0] * 10,     # a new low, equal to its own ten prints
-        "^TNX": [44.2] * 260,                   # 4.42%
-        "^IRX": [52.0] * 260,                   # 5.20%
+        "^TNX": [4.207] * 260,                  # 4.207% - quoted in percent, as Yahoo does
+        "^IRX": [4.992] * 260,                  # 4.992% - above the ten-year: inverted
     })
     block = context.build_block(fetch)
 
@@ -56,8 +56,8 @@ def test_the_score_boundaries_compute_from_the_series_not_from_thin_air():
     fetch = _StubFetch({
         "SPY": [90.0] * 130 + [500.0] * 3 + [90.0] * 127,   # spikes inside the average's window
         "^VIX": [10.0] * 255 + [80.0] * 5,      # a spike: near the top of the year
-        "^TNX": [30.0] * 260,                   # 3.00%
-        "^IRX": [30.0] * 260,                   # 3.00% -> flat, not inverted
+        "^TNX": [4.0] * 260,                    # 4.00%
+        "^IRX": [4.0] * 260,                    # 4.00% -> flat, not inverted
     })
     block = context.build_block(fetch)
     assert block["benchmark"]["above_sma200"] is False
@@ -66,8 +66,8 @@ def test_the_score_boundaries_compute_from_the_series_not_from_thin_air():
 
 
 def test_a_failed_fetch_is_absence_not_an_estimate():
-    block = context.build_block(_StubFetch({"SPY": _spy(), "^TNX": [44.0] * 260,
-                                            "^IRX": [50.0] * 260}, fail={"^VIX"}))
+    block = context.build_block(_StubFetch({"SPY": _spy(), "^TNX": [4.4] * 260,
+                                            "^IRX": [4.2] * 260}, fail={"^VIX"}))
     assert block["volatility"]["available"] is False and "unavailable" in block["volatility"]["reason"]
     assert block["available"] is False, "the block is whole only when every part came back"
     assert block["benchmark"]["available"] is True, "the parts that did come back still show"

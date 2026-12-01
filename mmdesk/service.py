@@ -408,9 +408,21 @@ def _days_to_earnings(ts: Any) -> int | None:
         from datetime import datetime, timezone
 
         when = datetime.fromtimestamp(float(ts), tz=timezone.utc)
-        return (when - datetime.now(timezone.utc)).days
+        days = (when - datetime.now(timezone.utc)).days
+        # A date in the past means the provider returned the last report, not the next one; a
+        # negative "days to earnings" then punished the score for an event that already happened.
+        return days if days >= 0 else None
     except (TypeError, ValueError, OSError):
         return None
+
+
+RECOMMENDATIONS = {
+    "add": "Add to this position - the score and the reward-to-risk both clear the bar.",
+    "hold": "Hold - the odds are acceptable, but there is no edge worth adding to.",
+    "trail": "Trail - manage the exit rather than add at these odds.",
+    "pass": "Pass - no position fits inside the stated limits.",
+    "trim": "Trim - reduce the position at these odds.",
+}
 
 
 def _build_response(request: AnalyzeRequest, request_id: str,
@@ -481,8 +493,21 @@ def _build_response(request: AnalyzeRequest, request_id: str,
         allow_fractional_shares=request.allow_fractional_shares,
     )
 
-    hits = (search(f"{request.question} {request.ticker}", k=5, tenant_id=tenant.id)
-            if request.question else search(request.ticker, k=5, tenant_id=tenant.id))
+    # Citations are ranked for the question first. Adding the ticker to the query once ranked a
+    # passage that merely contained the words "stop" and "loss" above his actual stop-loss answer,
+    # because the extra term re-ordered BM25. The pool is the question-only hits followed by the
+    # question+ticker hits, de-duplicated; both the card's quote and its citation list come from
+    # it, so a quote is always one of the passages the card shows.
+    combined = (search(f"{request.question} {request.ticker}", k=5, tenant_id=tenant.id)
+                if request.question else search(request.ticker, k=5, tenant_id=tenant.id))
+    question_only = search(request.question, k=4, tenant_id=tenant.id) if request.question else []
+    pool, seen = [], set()
+    for hit in question_only + combined:
+        key = (hit.get("video_id"), hit.get("start_s"))
+        if key not in seen:
+            seen.add(key)
+            pool.append(hit)
+    hits = pool[:5]
 
     card = build_decision_card(
         question=request.question or f"Analyse {request.ticker}",
@@ -512,6 +537,9 @@ def _build_response(request: AnalyzeRequest, request_id: str,
     data["context"] = context_mod.market_context()
     # The lens voice on the card itself, not only behind the second-opinion button.
     data["lens_quote"] = grounding_mod.quote(hits, request.question or "")
+    # The verdict said in plain English, so the API is self-describing without the page.
+    data["recommendation"] = RECOMMENDATIONS.get(
+        str(data.get("verdict") or "").lower(), "No recommendation: the verdict was not recognised.")
     if not hits:
         data["corpus_refusal"] = refusal_reason(tenant.id)
 

@@ -439,3 +439,15 @@ def test_a_tenant_with_its_own_adapter_keeps_its_material_off_the_hosted_provide
     assert "adapter own" in body["narrative"]["generated_by"]
     assert body["narrative"]["verdict_reason"] == "the odds are fair"
     assert opinion.provider(tenants.get("own"))["key"] == "local"
+
+
+def test_a_past_earnings_date_is_not_a_negative_number_of_days_away():
+    """The provider sometimes returns the last report instead of the next one; a negative
+    'days to earnings' then punished the score for an event that already happened."""
+    from mmdesk.service import _days_to_earnings
+
+    assert _days_to_earnings(1.0) is None                      # 1970: long past
+    import time as _time
+
+    assert _days_to_earnings(_time.time() + 20 * 86400) >= 19  # three weeks out
+

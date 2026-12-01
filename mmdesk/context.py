@@ -28,8 +28,8 @@ log = logging.getLogger("mmdesk.context")
 
 SPY = "SPY"
 VIX = "^VIX"
-TEN_YEAR = "^TNX"      # 10-year yield, quoted ×10 by Yahoo
-THREE_MONTH = "^IRX"   # 13-week bill yield, quoted ×10 by Yahoo
+TEN_YEAR = "^TNX"      # 10-year yield, in percent
+THREE_MONTH = "^IRX"   # 13-week bill yield, in percent
 HISTORY_BARS = 260     # a trading year plus margin, for the 200-day average and the percentile
 
 _NOTE = ("Context is fetched market data, not a signal: none of it changes the score, the size "
@@ -131,8 +131,10 @@ def build_block(fetch=None) -> dict[str, Any]:
     if long_yield is None or short_yield is None:
         block["curve"] = {"available": False, "reason": reason_long or reason_short}
     else:
-        long_value = long_yield[0][-1] / 10.0
-        short_value = short_yield[0][-1] / 10.0
+        # Yahoo quotes these tickers already in percent (measured live: 4.99 means 4.99%).
+        # An earlier assumption divided by ten and put a ten-times-too-small curve on every card.
+        long_value = long_yield[0][-1]
+        short_value = short_yield[0][-1]
         slope = round(long_value - short_value, 3)
         as_of = max(long_yield[1], short_yield[1])
         block["curve"] = {
