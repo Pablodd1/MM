@@ -324,3 +324,59 @@ def test_a_question_the_material_does_not_answer_is_silence_not_a_guess(quoted_t
 
     assert body["lens_grounding"]["kind"] == "silence"
     assert "No passage" in body["lens_opinion"]
+
+
+# ------------------------------------------------------------------ the card as a novice meets it
+
+def test_the_verdict_said_in_plain_english_is_in_the_api_itself(quoted_tenant):
+    """The Recommendation line lived only in the page's rendering; the JSON carried a bare
+    verdict word a non-trader cannot read."""
+    from fastapi.testclient import TestClient
+
+    from mmdesk import service
+
+    body = TestClient(service.app).post(
+        "/api/analyze", json={"ticker": "AAPL", "question": "what is the cheat code for risk reward"},
+        headers={"X-Tenant": quoted_tenant}).json()
+
+    assert body["recommendation"].startswith(("Add", "Hold", "Trail", "Pass", "Trim"))
+    assert not any(ch.isdigit() for ch in body["recommendation"])
+
+
+def test_the_cards_quote_is_ranked_for_the_question_not_the_ticker(quoted_tenant, tmp_path):
+    """A passage that stuffed the ticker and one word of the question used to outrank his real
+    answer, because the search query was question + ticker. The pool is now ranked for the
+    question first, and the quote must be one of the passages the card shows."""
+    from conftest import write_index
+    from fastapi.testclient import TestClient
+
+    from mmdesk import service
+
+    passages = [
+        {"video_id": "trapvid0001", "start_s": 10,
+         "text": "NVDA NVDA NVDA. This leads to the stop of business operations, and that stop in "
+                 "business causes the loss of jobs everywhere, which is what we said before."},
+        {"video_id": "rightvid0002", "start_s": 20,
+         "text": "I don't like stop loss. I don't like anything that the day traders do, okay?"},
+    ]
+    write_index(tmp_path / "corpus2", passages)
+    from mmdesk import retrieval_shim, tenants
+
+    conn = tenants._connect()
+    try:
+        conn.execute("UPDATE tenants SET corpus_dir = ? WHERE id = ?",
+                     (str(tmp_path / "corpus2"), "quote"))
+        conn.commit()
+    finally:
+        conn.close()
+    retrieval_shim.reset_cache()
+
+    # "what about" rather than "where do I put": on a two-passage corpus the word "put" occurs
+    # nowhere, and the vocabulary gate would (rightly) refuse the whole search.
+    body = TestClient(service.app).post(
+        "/api/analyze", json={"ticker": "NVDA", "question": "what about stop loss"},
+        headers={"X-Tenant": "quote"}).json()
+
+    assert "I don't like stop loss" in body["lens_quote"]["text"]
+    assert any("I don't like stop loss" in c["text"] for c in body["corpus_hits"])
+

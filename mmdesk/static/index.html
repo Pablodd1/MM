@@ -74,7 +74,8 @@
       <label for="q">Question</label>
       <textarea id="q" placeholder="Is NVDA a buy here? Should I trim after doubling?">Is this a buy here, with a stop under support?</textarea>
       <div class="chips" id="chips" aria-label="Example questions"></div>
-      <p class="note" style="margin:6px 0 0">Tap one to fill the box, then edit it to what you actually want to ask.</p>
+      <p class="note" style="margin:6px 0 0">Tap one to fill the box, then edit it to what you actually want to ask.
+    New to this? Pick a question above and press Analyse - the other boxes already hold sensible values, so leave them alone.</p>
 
       <label for="ticker">Ticker</label>
       <input id="ticker" value="NVDA" autocomplete="off" maxlength="12" required>
@@ -85,7 +86,7 @@
       </div>
 
       <div class="row">
-        <div><label for="alert">Market alert (your input)</label>
+        <div><label for="alert" title="Your own read of the market, not a computed signal. Green: normal. Yellow: expensive, be picky. Orange: decline likely, favourites only. Red: severe decline, no new exposure.">Market alert (your input)</label>
           <select id="alert"><option value="green">green</option><option value="yellow">yellow</option><option value="orange">orange</option><option value="red">red</option></select>
         </div>
         <div><label for="mode">Mode</label>

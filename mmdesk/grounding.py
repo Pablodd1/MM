@@ -116,13 +116,27 @@ def _terms(question: str) -> set[str]:
     return set(tokens(question or "")) - _WEAK
 
 
+def _phrase_hits(question: str, text: str) -> int:
+    """How many adjacent word pairs of the question occur as phrases in the run.
+
+    Bag-of-words coverage cannot tell his "I don't like stop loss" from a passage that has "stop
+    of business" and "loss of jobs" forty words apart: both cover the words. A passage that keeps
+    the question's words *together* is answering the question; one that merely contains them is
+    colliding with it. Counting the question's bigrams in the run is that distinction.
+    """
+    words = [w for w in (question or "").lower().split() if w.isalnum()]
+    hay = " ".join((text or "").lower().split())
+    return sum(1 for a, b in zip(words, words[1:]) if f"{a} {b}" in hay)
+
+
 def quote(citations: list[dict] | None, question: str = "",
           digit_free: bool = False) -> dict | None:
     """The sentence run the lens will say, or None when the cited passages hold nothing that answers.
 
     A run is offered only if it covers at least half of the question's content words; among those,
-    the most coverage wins, then a complete sentence, then citation order — so a tie keeps the
-    passage the question actually ranked first, and the longer run at the same place.
+    the most coverage wins, then the most phrases of the question kept together, then a complete
+    sentence, then citation order — so a tie keeps the passage the question actually ranked first,
+    and the longer run at the same place.
     """
     want = _terms(question)
     need = (len(want) + 1) // 2
@@ -131,7 +145,7 @@ def quote(citations: list[dict] | None, question: str = "",
         for text, index, complete, covered in _runs(citation.get("text") or "", want, digit_free):
             if len(covered) < need:
                 continue
-            score = (len(covered), complete, -order, -index)
+            score = (len(covered), _phrase_hits(question, text), complete, -order, -index)
             if best is None or score > best[0]:
                 best = (score, order, text, covered)
     if best is None:
