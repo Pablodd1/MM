@@ -111,13 +111,14 @@ def check_in_process(tenant_id: str, report: Report, skip_provider: bool) -> Non
         report.ok("market data", f"{PROBE_TICKER} bars to {grounding_.last_bar}")
 
 
-def check_server(base: str, tenant_id: str, report: Report, skip_provider: bool) -> None:
+def check_server(base: str, tenant_id: str, report: Report, skip_provider: bool,
+                  key: str = "") -> None:
     def call(path: str, payload: dict | None = None, timeout: float = 150.0):
         request = urllib.request.Request(
             base.rstrip("/") + path, method="POST" if payload is not None else "GET",
             data=json.dumps(payload).encode() if payload is not None else None,
             headers={"Content-Type": "application/json", "X-Tenant": tenant_id,
-                     "X-Journal-Id": CHECK_SCOPE})
+                     "X-Journal-Id": CHECK_SCOPE, **({"X-Demo-Key": key} if key else {})})
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read())
 
@@ -148,7 +149,8 @@ def check_server(base: str, tenant_id: str, report: Report, skip_provider: bool)
         report.warn("questions", "this tenant carries no verified questions; the page shows its generic chips")
     started = time.monotonic()
     try:
-        card = call("/api/analyze", {"ticker": PROBE_TICKER, "question": questions[0] if questions else "is this a buy"})
+        card = call("/api/analyze", {"ticker": PROBE_TICKER,
+                                     "question": questions[0] if questions else "is this a buy"})
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:200].decode("utf-8", "replace")
         report.fail("card", f"/api/analyze answered HTTP {exc.code}: {detail}")
@@ -188,13 +190,15 @@ def main() -> int:
     ap.add_argument("--url", default="", help="check a running server instead of the material on disk")
     ap.add_argument("--skip-market-data", action="store_true",
                     help="offline rehearsal: do not call the market-data provider")
+    ap.add_argument("--key", default="",
+                    help="the demo passcode, when the server sits behind MMDESK_DEMO_PASSCODE")
     args = ap.parse_args()
 
     report = Report()
     print(f"Decision Desk preflight — tenant {args.tenant!r}"
           + (f" at {args.url}" if args.url else " (material on disk)"))
     if args.url:
-        check_server(args.url, args.tenant, report, args.skip_market_data)
+        check_server(args.url, args.tenant, report, args.skip_market_data, key=args.key)
     else:
         check_in_process(args.tenant, report, args.skip_market_data)
 

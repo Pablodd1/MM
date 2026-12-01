@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import logging
 import time
+import urllib.parse
 from typing import Any
 
 log = logging.getLogger("mmdesk.gate")
@@ -105,13 +106,31 @@ class DemoGate:
             await self._plain(send, 401, {"error": "demo_passcode_required",
                                           "note": "This deployment is private."})
         else:
-            await self._redirect(send, "/enter")
+            # Carry the original address through, so a shared link like /?tenant=mm arrives
+            # intact after entry instead of collapsing to the bare root.
+            query = (scope.get("query_string") or b"").decode("latin-1")
+            next_url = path + (("?" + query) if query else "")
+            await self._redirect(send, "/enter?next=" + urllib.parse.quote(next_url, safe=""))
 
     # ------------------------------------------------------------------ the entry page
 
     async def _enter(self, scope: dict, receive: Any, send: Any, passcode: str) -> None:
+        import urllib.parse
+
+        # Where to land after a successful entry: the address the visitor originally asked for,
+        # or the root when there was none. Only a same-site path is honoured - a next= pointing
+        # elsewhere would turn the entry page into an open redirector.
+        query = (scope.get("query_string") or b"").decode("latin-1")
+        params = urllib.parse.parse_qs(query)
+        next_url = (params.get("next") or ["/"])[0]
+        if not next_url.startswith("/") or next_url.startswith("//"):
+            next_url = "/"
+        landing = urllib.parse.quote(next_url, safe="/?=&")
+
         if scope["method"] != "POST":
-            await self._html(send, 200, _ENTER_PAGE)
+            page = _ENTER_PAGE.replace('action="/enter"',
+                                       'action="/enter?next=' + landing + '"')
+            await self._html(send, 200, page)
             return
         client = (scope.get("client") or ("", 0))[0] or "?"
         now = time.monotonic()
@@ -125,7 +144,6 @@ class DemoGate:
             body += message.get("body", b"")
             if not message.get("more_body"):
                 break
-        import urllib.parse
 
         supplied = ""
         for part in body.decode("utf-8", "replace").split("&"):
@@ -135,7 +153,7 @@ class DemoGate:
             await self._html(
                 send, 200,
                 '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-                '<meta http-equiv="refresh" content="0; url=/">'
+                '<meta http-equiv="refresh" content="0; url=' + landing + '">'
                 "<style>body{font-family:system-ui,sans-serif;background:#101418;"
                 'color:#e8e8e8;display:grid;place-items:center}</style></head>'
                 "<body><p>Entering...</p></body></html>",

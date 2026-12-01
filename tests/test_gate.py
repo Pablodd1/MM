@@ -35,7 +35,10 @@ def test_without_the_variable_the_gate_is_inert():
 
 def test_nothing_is_served_without_the_key(gated):
     page = gated.get("/", follow_redirects=False)
-    assert page.status_code == 307 and page.headers["location"] == "/enter"
+    assert page.status_code == 307 and page.headers["location"].startswith("/enter?next=")
+    # The original address rides along, so a shared link like /?tenant=mm survives entry.
+    deep = gated.get("/?tenant=mm", follow_redirects=False)
+    assert "next=%2F%3Ftenant%3Dmm" in deep.headers["location"]
     api = gated.post("/api/analyze", json={"ticker": "MSFT"})
     assert api.status_code == 401 and api.json()["error"] == "demo_passcode_required"
     health = gated.get("/health")
