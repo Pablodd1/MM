@@ -65,6 +65,7 @@ def test_the_page_reads_those_fields_by_their_current_names():
     for token in ("d.lens", "lens.score_10", "lens.score_meta", "n.lens_narrative",
                   "n.standard_narrative", "d.lens_opinion", "d.generated_by", "g.price_bar",
                   "d.context", "d.lens_quote", "RECOMMEND", "LENS_LABEL + ' says'",
+                  "d.company", "The company (fetched, not a signal)",
                   "t.example_questions", "renderExamples(t.example_questions",
                   "d.corpus_refusal", "g.level_notes", "sl.measures_evaluated",
                   "r.reward_risk_gross", "d.attribution", "h.synthetic",

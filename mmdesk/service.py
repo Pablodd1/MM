@@ -40,6 +40,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from . import company as company_mod
 from . import context as context_mod
 from . import conversation as conversation_mod
 from . import grounding as grounding_mod
@@ -540,6 +541,8 @@ def _build_response(request: AnalyzeRequest, request_id: str,
     data = card.to_dict()
     # Market context: the regime this setup sits in, fetched and labelled, never a signal input.
     data["context"] = context_mod.market_context()
+    # The company itself: who the business is and how it has traded over the decade.
+    data["company"] = company_mod.company_block(request.ticker)
     # The lens voice on the card itself, not only behind the second-opinion button.
     data["lens_quote"] = grounding_mod.quote(hits, request.question or "")
     # The verdict said in plain English, so the API is self-describing without the page. Trail

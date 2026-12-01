@@ -349,6 +349,28 @@ function render(d){
   }
   if (g.missing && g.missing.length) out.append(el('div', 'warn', 'Incomplete data: ' + g.missing.join(', ')));
 
+  const comp = d.company || {};
+  if (d.company){
+    out.append(heading('The company (fetched, not a signal)'));
+    const cbox = el('div', 'ai');
+    const idn = comp.identity;
+    if (idn && idn.available){
+      const bits = [idn.name, idn.sector, idn.market_cap ? 'market cap ' + idn.market_cap : '',
+                    idn.trailing_pe ? 'P/E ' + idn.trailing_pe : ''].filter(Boolean);
+      cbox.append(el('p', null, bits.join(' · ')));
+    } else if (idn) {
+      cbox.append(el('p', 'note', 'Company profile: unavailable (' + (idn.reason || '') + ').'));
+    }
+    const dec = comp.decade;
+    if (dec && dec.available){
+      cbox.append(el('p', null, 'A decade of price: ' + dec.last_close + ' is ' + dec.position
+        + ' (fetched monthly closes, as of ' + dec.as_of + ').'));
+    } else if (dec) {
+      cbox.append(el('p', 'note', 'Decade history: unavailable (' + (dec.reason || '') + ').'));
+    }
+    cbox.append(el('p', 'note', comp.note || ''));
+    out.append(cbox);
+  }
   const ctx = d.context || {};
   if (d.context){
     out.append(heading('Market context (fetched, not a signal)'));

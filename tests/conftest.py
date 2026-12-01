@@ -51,6 +51,22 @@ def _isolated_state(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _stub_company_block(monkeypatch):
+    """No test may fetch live company data; the suite is offline."""
+    from mmdesk import company as company_mod
+
+    company_mod.reset_cache_for_tests()
+
+    def stub(ticker):
+        return {"available": False, "note": "stub: company data is stubbed in tests.",
+                "reason": "stub", "sources": []}
+
+    monkeypatch.setattr(company_mod, "company_block", stub)
+    yield
+    company_mod.reset_cache_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _stub_market_context(monkeypatch):
     """No test may fetch live market context; the suite is offline."""
     from mmdesk import context as context_mod
