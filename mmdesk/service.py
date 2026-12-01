@@ -53,6 +53,7 @@ from . import voice as voice_mod
 from .card import DISCLAIMER, VERSION
 from .data import Grounder, intraday_supported
 from .decision import build_decision_card
+from .gate import DemoGate
 from .journal import Journal, summary
 from .llm import LLMConfig, narrate, template_narrative
 from .retrieval_shim import (
@@ -132,6 +133,9 @@ class RequestContext:
 
 
 app.add_middleware(RequestContext)
+# The passcode gate wraps everything, including the request-id wrapper: a private deployment
+# answers nothing - not even an error with a request id - before the visitor proves they belong.
+app.add_middleware(DemoGate)
 
 
 @app.exception_handler(RequestValidationError)
