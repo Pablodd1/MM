@@ -326,6 +326,38 @@ def test_a_question_the_material_does_not_answer_is_silence_not_a_guess(quoted_t
     assert "No passage" in body["lens_opinion"]
 
 
+# --------------------------------------------------------- questions about the author himself
+
+def test_a_question_about_the_author_meets_his_intro_not_a_viewer_comment(tmp_path):
+    """Mark's own first test: he asked the demo about Mark. The word "Mark" appears throughout
+    viewer comments addressed to him, and keyword retrieval quoted one of those as his answer.
+    A question whose only content is the author's name is rerouted to his self-introduction."""
+    from mmdesk import retrieval_shim
+
+    passages = [
+        {"video_id": "introvid0001", "start_s": 190,
+         "text": "We got Money Mark. We got Stock Talk Live. Welcome to another big show."},
+        {"video_id": "viewervid02", "start_s": 30,
+         "text": "Mark, inbox me bro, it's all your last performance man, let's talk."},
+    ]
+    index = write_index(tmp_path / "corpus", passages)
+    if tenants.get("authq") is None:
+        tenants.create("authq", "Author lens")
+    conn = tenants._connect()
+    try:
+        conn.execute("UPDATE tenants SET corpus_dir = ? WHERE id = ?", (str(index.parent), "authq"))
+        conn.commit()
+    finally:
+        conn.close()
+    retrieval_shim.reset_cache()
+
+    hits = retrieval_shim.search("what does mark do", k=5, tenant_id="authq")
+    assert hits and "inbox me bro" not in hits[0]["text"], "a viewer comment is not his answer"
+    assert "Stock Talk Live" in hits[0]["text"]
+    quoted = grounding.quote(hits, "what does mark do")
+    assert quoted and "Stock Talk Live" in quoted["text"] and quoted["missing"] == []
+
+
 # ------------------------------------------------------------------ the card as a novice meets it
 
 def test_the_verdict_said_in_plain_english_is_in_the_api_itself(quoted_tenant):

@@ -22,11 +22,28 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from retrieval import Corpus  # noqa: E402
+from retrieval import Corpus, tokens  # noqa: E402
 
 from . import tenants as tenant_mod  # noqa: E402
 
 log = logging.getLogger("mmdesk.retrieval")
+
+# A question whose only content words are the author's name and filler verbs is a question
+# ABOUT the author, not about a market setup. Keyword retrieval on such a question locks onto
+# his name - which appears throughout viewer comments addressed to him - and quotes a
+# stranger's remark as his answer. Those questions are rerouted to the author's own
+# self-introduction passages, so "what does Mark do" is answered by the man himself.
+_AUTHOR_TERMS = frozenset({"mark", "money", "think", "know"})
+_INTRO_QUERIES = (
+    "We got Money Mark Stock Talk Live welcome to the show",
+    "I am not a registered financial advisor",
+    "Welcome welcome welcome to the show",
+)
+
+
+def _is_author_question(question: str) -> bool:
+    terms = set(tokens(question)) if question else set()
+    return bool(terms) and terms <= _AUTHOR_TERMS and bool(terms & {"mark", "money"})
 
 _cache: dict[str, tuple[tuple[int, int], _Index | None]] = {}
 _unreadable: dict[str, str] = {}
@@ -156,6 +173,27 @@ def search(query: str, k: int = 5, tenant_id: str | None = None) -> list[dict]:
     index = _loaded(tenant_id)
     if index is None:
         return []
+    floor = _threshold(index.passages)
+
+    # A question about the author himself ("what does Mark do") is answered by his own
+    # self-introduction passages, never by viewer comments addressed to him.
+    if _is_author_question(query):
+        intro: list[dict] = []
+        seen: set[tuple[str, float]] = set()
+        for intro_query in _INTRO_QUERIES:
+            for h in index.corpus.search(intro_query, k=2, min_score=floor):
+                key = (h.video_id, h.start_s)
+                if key in seen:
+                    continue
+                seen.add(key)
+                intro.append({"video_id": h.video_id, "video_title": h.video_title,
+                              "start_s": h.start_s, "stamp": h.stamp, "url": h.url,
+                              "text": h.text, "score": h.score, "synthetic": h.synthetic})
+        if intro:
+            return intro[:5]
+        # No intro passage matched either: fall through to the normal search, whose refusal
+        # is honest.
+
     from . import rerank as rerank_mod
 
     if rerank_mod.enabled() and rerank_mod.installed():
