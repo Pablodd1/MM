@@ -423,7 +423,8 @@ def _days_to_earnings(ts: Any) -> int | None:
 RECOMMENDATIONS = {
     "add": "Add to this position - the score and the reward-to-risk both clear the bar.",
     "hold": "Hold - the odds are acceptable, but there is no edge worth adding to.",
-    "trail": "Trail - manage the exit rather than add at these odds.",
+    "trail": ("Trail - not an entry at these odds; if a position already exists, "
+              "manage it rather than add."),
     "pass": "Pass - no position fits inside the stated limits.",
     "trim": "Trim - reduce the position at these odds.",
 }
