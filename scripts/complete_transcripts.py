@@ -147,10 +147,24 @@ def complete(tenant_id: str, ids: list[str], source: str, model, model_tag: str,
     if tenant is None:
         raise SystemExit(f"unknown tenant {tenant_id!r}")
     out_dir = tenant.corpus_path
+    # Seed with the rows this source name already holds for videos NOT in this batch. The
+    # source file is replaced on save, so without this, an attempt that dies halfway would
+    # shrink the tenant's coverage to only the videos it reprocessed (that happened: the index
+    # went from 13,277 passages to 12,894 when a later attempt replaced the earlier ones).
     rows: list[dict] = []
     held: list[dict] = []
     manifest: list[dict] = []
     failed: list[str] = []
+    batch = set(ids)
+    for existing in corpus_mod.source_files(tenant.corpus_path):
+        if existing.stem != source:
+            continue
+        for row in corpus_mod.read_rows(existing):
+            if row["video_id"] not in batch:
+                rows.append(row)
+        break
+    if rows:
+        print(f"seeding {len(rows)} rows already held under source {source!r}", flush=True)
     for i, video_id in enumerate(ids, 1):
         entry: dict = {"video_id": video_id}
         try:

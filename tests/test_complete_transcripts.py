@@ -218,3 +218,27 @@ def test_an_unknown_tenant_is_refused_rather_than_created(tmp_path):
     with pytest.raises(SystemExit, match="unknown tenant"):
         complete_mod.complete("nobodyhere", ["NEWvideo002"], "youtube-completed", None, "fake",
                               tmp_path, tmp_path, tmp_path, WINDOWING, transcribe_fn=_Recorder({}))
+
+
+def test_an_attempt_that_dies_halfway_never_shrinks_the_source(completer, tmp_path, monkeypatch):
+    """Found on the real recovery: each attempt saved only its own videos into the shared
+    source, so a later attempt replaced an earlier one's coverage. An attempt must seed its
+    rows with what the source already holds for videos outside its own batch."""
+    good = {"segments": _segments(*([RULE] * 10)), "duration": 60.0, "language": "en",
+            "language_probability": 0.9}
+    recorder = _Recorder({"NEWvideo002": dict(good), "NEWvideo003": dict(good),
+                          "NEWvideo004": dict(good)})
+    monkeypatch.setattr(complete_mod, "fetch_audio", recorder.fetch)
+
+    out_dir = completer
+    _run(tmp_path, recorder, ids=("NEWvideo002", "NEWvideo003"))
+    rows_after_first = {r["video_id"] for r in
+                        corpus_mod.read_rows(out_dir / "passages.jsonl")}
+
+    # A later attempt that only knows NEWvideo004 must not erase 002/003 from the source.
+    _run(tmp_path, recorder, ids=("NEWvideo004",))
+    rows_after_second = {r["video_id"] for r in
+                         corpus_mod.read_rows(out_dir / "passages.jsonl")}
+
+    assert rows_after_first == {"NEWvideo002", "NEWvideo003"}
+    assert rows_after_second == {"NEWvideo002", "NEWvideo003", "NEWvideo004"}
