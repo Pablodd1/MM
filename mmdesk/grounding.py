@@ -29,6 +29,7 @@ for a rule it answered with the filler sentence just before the rule.
 
 from __future__ import annotations
 
+import itertools
 import re
 
 from retrieval import tokens
@@ -126,7 +127,7 @@ def _phrase_hits(question: str, text: str) -> int:
     """
     words = [w for w in (question or "").lower().split() if w.isalnum()]
     hay = " ".join((text or "").lower().split())
-    return sum(1 for a, b in zip(words, words[1:]) if f"{a} {b}" in hay)
+    return sum(1 for a, b in itertools.pairwise(words) if f"{a} {b}" in hay)
 
 
 def quote(citations: list[dict] | None, question: str = "",
