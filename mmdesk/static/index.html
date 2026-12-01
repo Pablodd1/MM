@@ -97,15 +97,22 @@
       <label for="cash">Cash % (optional: caps the size to what you hold in cash)</label>
       <input id="cash" type="number" min="0" max="100" step="any" placeholder="e.g. 55">
 
+      <div id="bandbox" style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px">
+        <p class="note" style="margin-top:0"><strong>The method's own score: valuation lines.</strong>
+        From fundamentals: where the stock becomes cheap, and where it is too expensive.
+        Set the two lines and the score interpolates between them - the material's green-line /
+        red-line mechanic, not a chart pattern.</p>
+        <div class="row">
+          <div><label for="green" title="The price at which the stock is cheap enough to score a 10">Green line - cheap (scores 10)</label><input id="green" type="number" min="0" step="any" placeholder="e.g. where it is cheap on fundamentals"></div>
+          <div><label for="red" title="The price at which the stock is too expensive and scores a 1">Red line - expensive (scores 1)</label><input id="red" type="number" min="0" step="any" placeholder="e.g. where it is clearly expensive"></div>
+        </div>
+        <p class="note">Without the lines the score falls back to a technical approximation of support and reward/risk - the card names which produced the number. Leave them blank if you do not know the stock's fundamentals; the quotes still answer from the material.</p>
+      </div>
       <details>
-        <summary>Levels and valuation lines (optional)</summary>
+        <summary>Technical levels (optional - computed when blank)</summary>
         <div class="row">
           <div><label for="support">Support / stop</label><input id="support" type="number" min="0" step="any" placeholder="computed"></div>
           <div><label for="target">First target</label><input id="target" type="number" min="0" step="any" placeholder="computed"></div>
-        </div>
-        <div class="row">
-          <div><label for="green">Green line (score 10, cheap)</label><input id="green" type="number" min="0" step="any" placeholder="none"></div>
-          <div><label for="red">Red line (score 1, expensive)</label><input id="red" type="number" min="0" step="any" placeholder="none"></div>
         </div>
         <p class="note">Left blank, support is the 20-bar low less 0.5% and the target is the 60-bar high. The card says which it used.</p>
       </details>

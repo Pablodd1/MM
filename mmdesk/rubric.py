@@ -65,8 +65,8 @@ def fair_value_score(price: float, green_line: float, red_line: float) -> dict:
                    "position_between_lines": round((price - green_line) / (red_line - green_line), 4)},
         "unrounded": float(raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         "source": (
-            "band interpolation — green line = 10 (cheap), red line = 1 (too expensive); "
-            "the lines are the user's input"
+            "the valuation bands you supplied — the method's own mechanic: "
+            "green line = cheap (10), red line = expensive (1), price interpolated between"
         ),
         "citations": [dict(c) for c in BAND_CITATIONS],
     }

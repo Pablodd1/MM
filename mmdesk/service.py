@@ -541,9 +541,16 @@ def _build_response(request: AnalyzeRequest, request_id: str,
     data["context"] = context_mod.market_context()
     # The lens voice on the card itself, not only behind the second-opinion button.
     data["lens_quote"] = grounding_mod.quote(hits, request.question or "")
-    # The verdict said in plain English, so the API is self-describing without the page.
-    data["recommendation"] = RECOMMENDATIONS.get(
-        str(data.get("verdict") or "").lower(), "No recommendation: the verdict was not recognised.")
+    # The verdict said in plain English, so the API is self-describing without the page. Trail
+    # and pass mean different things depending on whether a position exists: an investor deciding
+    # whether to start is not "managing an exit".
+    verdict_word = str(data.get("verdict") or "").lower()
+    recommendation = RECOMMENDATIONS.get(verdict_word,
+                                          "No recommendation: the verdict was not recognised.")
+    if verdict_word in ("trail", "pass") and not data.get("risk", {}).get("shares"):
+        recommendation = ("Not an entry at these odds. If a position already exists, manage it "
+                          "rather than add.")
+    data["recommendation"] = recommendation
     if not hits:
         data["corpus_refusal"] = refusal_reason(tenant.id)
 
