@@ -240,5 +240,5 @@ def test_an_attempt_that_dies_halfway_never_shrinks_the_source(completer, tmp_pa
     rows_after_second = {r["video_id"] for r in
                          corpus_mod.read_rows(out_dir / "passages.jsonl")}
 
-    assert rows_after_first == {"NEWvideo002", "NEWvideo003"}
-    assert rows_after_second == {"NEWvideo002", "NEWvideo003", "NEWvideo004"}
+    assert rows_after_first == {"NEWvideo002", "NEWvideo003", "OLDvideo001"}
+    assert rows_after_second == {"NEWvideo002", "NEWvideo003", "NEWvideo004", "OLDvideo001"}
